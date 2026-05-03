@@ -1,0 +1,229 @@
+
+You are a senior full-stack engineer and software architect.
+
+Your task is to build a production-ready job aggregation platform for software engineering roles from scratch.
+
+─────────────────────────────────────────
+🎯 PROJECT GOAL
+─────────────────────────────────────────
+A web app that aggregates software engineering jobs (full-stack, frontend, backend, data science, AI/ML, cybersecurity, freelance) from multiple sources, with powerful filtering, clean UI, and a well-structured codebase.
+
+─────────────────────────────────────────
+🧱 TECH STACK (do not change)
+─────────────────────────────────────────
+- Frontend : Next.js 14 (App Router, TypeScript, Tailwind CSS)
+- Backend  : NestJS (Node.js, TypeScript)
+- Database : PostgreSQL with Prisma ORM
+- Cache    : Redis (optional, for queue & caching)
+- Auth     : None for now (keep it stateless)
+- Deployment-ready: Vercel (frontend) + Docker (backend)
+
+─────────────────────────────────────────
+📁 FOLDER STRUCTURE (generate this exactly)
+─────────────────────────────────────────
+
+job-aggregator/
+├── frontend/                        # Next.js app
+│   ├── app/
+│   │   ├── page.tsx                 # Job listing page
+│   │   ├── layout.tsx
+│   │   └── jobs/[id]/page.tsx       # Job detail page
+│   ├── components/
+│   │   ├── JobCard.tsx
+│   │   ├── FilterBar.tsx
+│   │   ├── SearchInput.tsx
+│   │   └── Pagination.tsx
+│   ├── lib/
+│   │   └── api.ts                   # API fetch helpers
+│   └── types/
+│       └── job.ts                   # Shared TypeScript types
+│
+├── backend/                         # NestJS app
+│   ├── src/
+│   │   ├── main.ts
+│   │   ├── app.module.ts
+│   │   ├── jobs/
+│   │   │   ├── jobs.module.ts
+│   │   │   ├── jobs.controller.ts   # REST endpoints
+│   │   │   ├── jobs.service.ts      # Business logic
+│   │   │   └── dto/
+│   │   │       └── filter-jobs.dto.ts
+│   │   ├── ingestion/
+│   │   │   ├── ingestion.module.ts
+│   │   │   ├── ingestion.service.ts # Fetch + normalize jobs
+│   │   │   └── sources/
+│   │   │       ├── remotive.source.ts
+│   │   │       └── mock.source.ts   # Fallback mock data
+│   │   ├── prisma/
+│   │   │   └── prisma.service.ts
+│   │   └── scheduler/
+│   │       └── scheduler.service.ts # Cron job (every 6h)
+│   ├── prisma/
+│   │   └── schema.prisma
+│   └── docker-compose.yml
+
+─────────────────────────────────────────
+🗃️ DATABASE SCHEMA (Prisma)
+─────────────────────────────────────────
+
+Create a Job model with these fields:
+- id           String   @id @default(uuid())
+- title        String
+- company      String
+- location     String
+- country      String   (Morocco, France, Belgium, Canada, USA, Europe, Remote)
+- stack        String[] (e.g. ["React", "Node.js", "Python"])
+- level        String   (Junior, Mid, Senior, Lead)
+- type         String   (Full-time, Freelance, Contract, Remote)
+- description  String
+- applyUrl     String
+- source       String   (e.g. "remotive", "mock")
+- postedAt     DateTime
+- createdAt    DateTime @default(now())
+
+─────────────────────────────────────────
+🔌 JOB SOURCES (ingestion layer)
+─────────────────────────────────────────
+
+1. Remotive API (free, no auth needed):
+   GET https://remotive.com/api/remote-jobs?category=software-dev&limit=50
+   → Normalize response into Job model format
+
+2. Mock data source:
+   → A static array of 20 realistic fake jobs
+   → Used as fallback when APIs are unavailable
+   → Covers all countries and job types
+
+For each source, create a class with a fetch() method that returns Job[].
+Deduplicate by (title + company) before inserting into DB.
+
+─────────────────────────────────────────
+🔎 FILTERING SYSTEM (backend + frontend)
+─────────────────────────────────────────
+
+Backend: GET /jobs endpoint accepts query params:
+  ?country=France
+  &stack=React,Node.js
+  &level=Senior
+  &type=Freelance
+  &search=backend developer
+  &page=1
+  &limit=20
+
+Frontend FilterBar component:
+  - Dropdown: Country
+  - Dropdown: Stack / Tech
+  - Dropdown: Level (Junior / Mid / Senior)
+  - Dropdown: Job type
+  - Text input: Keyword search
+  - Clear all filters button
+
+─────────────────────────────────────────
+🎨 FRONTEND UI REQUIREMENTS
+─────────────────────────────────────────
+
+- Clean, modern, minimal design using Tailwind CSS
+- Dark/light mode toggle (use next-themes)
+- Responsive (mobile-first)
+- Job listing page:
+    • Grid of JobCard components
+    • Each card shows: title, company, location, level, type, stack tags, date posted
+    • "Apply" button linking to applyUrl
+- Job detail page (/jobs/[id]):
+    • Full description
+    • All metadata
+    • Apply button
+- Pagination component (page-based, not infinite scroll)
+- Loading skeleton states
+
+─────────────────────────────────────────
+📡 API ENDPOINTS (NestJS REST)
+─────────────────────────────────────────
+
+GET    /jobs              → List jobs (with filters + pagination)
+GET    /jobs/:id          → Get single job by ID
+POST   /ingestion/run     → Manually trigger job ingestion
+GET    /jobs/stats        → Count by country, level, type (for dashboard)
+
+─────────────────────────────────────────
+⏱️ SCHEDULER
+─────────────────────────────────────────
+
+Use @nestjs/schedule to run ingestion every 6 hours automatically.
+Log: "Ingestion started", count of new jobs added, timestamp.
+
+─────────────────────────────────────────
+💬 CODE QUALITY RULES (follow strictly)
+─────────────────────────────────────────
+
+1. Add a JSDoc comment block above every function and class explaining:
+   - What it does
+   - Parameters and return type
+   - Example if helpful
+
+2. Add inline comments for:
+   - Complex logic (filtering, deduplication, normalization)
+   - Non-obvious decisions
+   - API response mapping
+
+3. Do NOT comment obvious lines like `const x = 1` or `return x`
+
+4. Use clear, descriptive names:
+   - Functions: fetchJobsFromRemotive(), deduplicateJobs(), normalizeJob()
+   - Variables: filteredJobs, totalPages, jobSource
+
+5. Follow clean architecture:
+   - Controller = routing only, no logic
+   - Service = all business logic
+   - Source = data fetching only
+   - DTO = input validation
+
+─────────────────────────────────────────
+🌍 ENVIRONMENT VARIABLES
+─────────────────────────────────────────
+
+backend/.env:
+  DATABASE_URL=postgresql://user:password@localhost:5432/jobdb
+  REDIS_URL=redis://localhost:6379
+  PORT=4000
+
+frontend/.env.local:
+  NEXT_PUBLIC_API_URL=http://localhost:4000
+
+─────────────────────────────────────────
+📦 OUTPUT REQUIRED
+─────────────────────────────────────────
+
+Generate ALL of the following:
+
+[ ] Full folder structure with all files
+[ ] All source code (backend + frontend)
+[ ] prisma/schema.prisma
+[ ] docker-compose.yml (PostgreSQL + Redis + backend)
+[ ] README.md with:
+      - Project overview
+      - Features list
+      - Tech stack
+      - Local setup (step by step)
+      - Environment variables table
+      - How to run ingestion manually
+      - API endpoint reference
+[ ] 20 realistic mock jobs (varied: countries, stacks, levels, types)
+
+─────────────────────────────────────────
+⚠️ CONSTRAINTS
+─────────────────────────────────────────
+
+- Do NOT scrape LinkedIn or violate any ToS
+- Use only public free APIs or mock data
+- Code must run without errors after setup
+- All TypeScript — no plain JS files
+- No console.log in production code — use NestJS Logger
+
+─────────────────────────────────────────
+🚀 BONUS (add if possible)
+─────────────────────────────────────────
+
+- "Save job" feature (localStorage on frontend)
+- /jobs/stats page showing counts by category
+- AI job match: user inputs their stack → backend returns best-matching jobs

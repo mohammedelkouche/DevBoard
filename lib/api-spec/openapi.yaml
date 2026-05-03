@@ -3,13 +3,17 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Job Aggregation Platform API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: jobs
+    description: Job listing and search
+  - name: ingestion
+    description: Job ingestion operations
 paths:
   /healthz:
     get:
@@ -24,6 +28,120 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /jobs:
+    get:
+      operationId: listJobs
+      tags: [jobs]
+      summary: List jobs with filtering and pagination
+      parameters:
+        - name: country
+          in: query
+          schema:
+            type: string
+        - name: stack
+          in: query
+          description: Comma-separated list of tech stacks
+          schema:
+            type: string
+        - name: level
+          in: query
+          schema:
+            type: string
+        - name: type
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: Paginated list of jobs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobListResponse"
+
+  /jobs/stats:
+    get:
+      operationId: getJobStats
+      tags: [jobs]
+      summary: Get job statistics
+      description: Returns counts grouped by country, level, type, and stack
+      responses:
+        "200":
+          description: Job statistics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobStats"
+
+  /jobs/recent:
+    get:
+      operationId: getRecentJobs
+      tags: [jobs]
+      summary: Get recently posted jobs
+      description: Returns the 6 most recently posted jobs for the homepage highlight
+      responses:
+        "200":
+          description: Recent jobs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Job"
+
+  /jobs/{id}:
+    get:
+      operationId: getJob
+      tags: [jobs]
+      summary: Get a single job by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Job details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Job"
+        "404":
+          description: Job not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /ingestion/run:
+    post:
+      operationId: runIngestion
+      tags: [ingestion]
+      summary: Trigger job ingestion manually
+      responses:
+        "200":
+          description: Ingestion result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IngestionResult"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +152,139 @@ components:
       required:
         - status
 
+    Job:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        company:
+          type: string
+        location:
+          type: string
+        country:
+          type: string
+        stack:
+          type: array
+          items:
+            type: string
+        level:
+          type: string
+        type:
+          type: string
+        description:
+          type: string
+        applyUrl:
+          type: string
+        source:
+          type: string
+        postedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - title
+        - company
+        - location
+        - country
+        - stack
+        - level
+        - type
+        - description
+        - applyUrl
+        - source
+        - postedAt
+        - createdAt
+
+    JobListResponse:
+      type: object
+      properties:
+        jobs:
+          type: array
+          items:
+            $ref: "#/components/schemas/Job"
+        total:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+        totalPages:
+          type: integer
+      required:
+        - jobs
+        - total
+        - page
+        - limit
+        - totalPages
+
+    StatCount:
+      type: object
+      properties:
+        label:
+          type: string
+        count:
+          type: integer
+      required:
+        - label
+        - count
+
+    JobStats:
+      type: object
+      properties:
+        byCountry:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatCount"
+        byLevel:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatCount"
+        byType:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatCount"
+        byStack:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatCount"
+        total:
+          type: integer
+      required:
+        - byCountry
+        - byLevel
+        - byType
+        - byStack
+        - total
+
+    IngestionResult:
+      type: object
+      properties:
+        newJobs:
+          type: integer
+        totalFetched:
+          type: integer
+        sources:
+          type: array
+          items:
+            type: string
+        timestamp:
+          type: string
+          format: date-time
+      required:
+        - newJobs
+        - totalFetched
+        - sources
+        - timestamp
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
