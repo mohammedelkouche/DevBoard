@@ -1,0 +1,198 @@
+
+The Moroccan job sources (Rekrute, Emploi.ma, ANAPEC, Freelance.ma) are returning 0 jobs
+because they were built using simple HTTP + Cheerio. These sites require a real browser
+to render their job listings (they use JavaScript). Do NOT rebuild the project.
+
+Your task: rewrite only the 4 failing Moroccan source files to use Puppeteer instead of
+Cheerio/axios HTTP requests. LinkedIn already uses Puppeteer and works — follow the same
+pattern already in linkedin.source.ts.
+
+─────────────────────────────────────────
+🔧 CORE FIX: USE PUPPETEER FOR ALL MOROCCAN SOURCES
+─────────────────────────────────────────
+
+Create a shared browser utility at:
+  backend/src/ingestion/sources/browser.util.ts
+
+/**
+ * Shared Puppeteer browser utility.
+ * Reuses a single browser instance across all scrapers
+ * to avoid launching multiple Chromium processes.
+ */
+export async function getPage(): Promise<{page: Page, browser: Browser}> {
+  const browser = await puppeteer.launch({
+    headless: 'new',
+    args: [
+      '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--disable-dev-shm-usage',   // required for Replit/Docker env
+      '--disable-gpu',
+    ]
+  });
+  const page = await browser.newPage();
+
+  // Mimic a real browser to avoid bot detection
+  await page.setUserAgent(
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
+    '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+  );
+  await page.setExtraHTTPHeaders({ 'Accept-Language': 'fr-MA,fr;q=0.9,ar;q=0.8' });
+  await page.setViewport({ width: 1280, height: 800 });
+
+  return { page, browser };
+}
+
+/**
+ * Wait a random time between min and max milliseconds.
+ * Prevents scraping from being detected by rate limiters.
+ */
+export function randomDelay(min = 1500, max = 3500): Promise {
+  return new Promise(r => setTimeout(r, Math.random() * (max - min) + min));
+}
+
+─────────────────────────────────────────
+📄 REWRITE: rekrute.source.ts
+─────────────────────────────────────────
+
+URL: https://www.rekrute.com/offres.html?s=3&p=1&o=1
+(s=3 = IT/tech category, p = page number)
+
+Strategy:
+1. Launch Puppeteer page using getPage()
+2. Navigate to URL, wait for 'networkidle2'
+3. Wait for selector: '.post-title' or 'h2.title' (the job card title)
+4. Use page.evaluate() to extract all job cards from the DOM:
+   - title:    h2.title a  OR  .post-title
+   - company:  .company-name  OR  .name-entity
+   - location: .details li:first-child  OR  text containing city names
+   - type:     contract type text in .details
+   - applyUrl: href from title link (prepend https://www.rekrute.com if relative)
+   - postedAt: date text in .details → parse to Date
+5. Loop pages 1 to 5 (change p=1 to p=2 etc.), randomDelay() between pages
+6. Set country = 'Morocco', source = 'rekrute'
+7. Always call browser.close() in a finally block
+
+Add JSDoc above the class and above fetch().
+Add inline comment explaining each selector.
+
+─────────────────────────────────────────
+📄 REWRITE: emploima.source.ts
+─────────────────────────────────────────
+
+URL: https://www.emploi.ma/recherche-jobs-maroc/informatique-r16.html
+
+Strategy:
+1. Launch Puppeteer page using getPage()
+2. Navigate, wait for 'networkidle2'
+3. Wait for selector: '.job-description-title' or 'h3.title'
+4. page.evaluate() to extract:
+   - title:    '.job-description-title a' or 'h3.title a'
+   - company:  '.info-entreprise' or '.company'
+   - location: '.job-description-details li' containing city
+   - type:     contract type element
+   - applyUrl: href of title link
+   - postedAt: date element
+5. Paginate via ?page=2, ?page=3 up to page 5
+6. randomDelay() between pages
+7. Set country = 'Morocco', source = 'emploima'
+8. Close browser in finally block
+
+─────────────────────────────────────────
+📄 REWRITE: anapec.source.ts
+─────────────────────────────────────────
+
+URL: https://www.anapec.org/sigec-app-rv/fr/demandeurs/rechercheoffre/index?filiere=INFORMATIQUE
+
+Strategy:
+1. Launch Puppeteer page using getPage()
+2. Navigate, wait for 'networkidle2', timeout: 20000
+3. Wait for any job listing selector
+4. Extract job cards with page.evaluate()
+5. This site may have pagination via a "Suivant" button:
+   - After extracting page 1, look for a 'Suivant' or '>' button
+   - If found, click it and wait for networkidle2, then extract again
+   - Repeat max 3 times
+6. Set country = 'Morocco', source = 'anapec'
+7. Close browser in finally block
+
+─────────────────────────────────────────
+📄 REWRITE: freelancema.source.ts
+─────────────────────────────────────────
+
+URL: https://www.freelance.ma/projets/cat/developpement-web
+
+Strategy:
+1. Launch Puppeteer page using getPage()
+2. Navigate, wait for 'networkidle2'
+3. Extract project listings (treat each project as a job):
+   - title:    project title link
+   - company:  'Client anonyme' (freelance projects don't show company)
+   - location: 'Remote / Morocco'
+   - type:     'Freelance'
+   - applyUrl: project detail URL
+   - postedAt: posted date
+4. Set country = 'Morocco', type = 'Freelance', source = 'freelancema'
+5. Close browser in finally block
+
+─────────────────────────────────────────
+⚠️ IMPORTANT: SELECTOR FALLBACK PATTERN
+─────────────────────────────────────────
+
+These sites may change their HTML structure. In page.evaluate(), always use
+a fallback pattern for each field:
+
+// Inside page.evaluate():
+const title =
+  el.querySelector('.post-title a')?.textContent?.trim() ||
+  el.querySelector('h2.title a')?.textContent?.trim() ||
+  el.querySelector('h3 a')?.textContent?.trim() ||
+  null;
+
+// Skip this job if no title found
+if (!title) return null;
+
+Filter out null results after extraction:
+const jobs = rawJobs.filter(Boolean);
+
+─────────────────────────────────────────
+🛡️ ERROR HANDLING (mandatory)
+─────────────────────────────────────────
+
+Wrap the entire fetch() body in try/catch/finally:
+
+try {
+  // all scraping logic
+} catch (error) {
+  this.logger.warn(`[rekrute] Scraping failed: ${error.message}`);
+  return [];   // never crash the ingestion
+} finally {
+  await browser?.close();  // always release browser memory
+}
+
+If waitForSelector() times out (site slow or blocked):
+  catch the TimeoutError specifically and return []
+
+─────────────────────────────────────────
+🔍 HOW TO DEBUG IF STILL 0 JOBS
+─────────────────────────────────────────
+
+Add this temporarily inside any source for debugging:
+  await page.screenshot({ path: 'debug-rekrute.png' });
+  const html = await page.content();
+  console.log(html.substring(0, 2000));
+
+This lets you see what the page actually looks like when scraped,
+so you can fix the selectors.
+
+─────────────────────────────────────────
+📦 OUTPUT REQUIRED
+─────────────────────────────────────────
+
+[ ] backend/src/ingestion/sources/browser.util.ts  (new shared utility)
+[ ] backend/src/ingestion/sources/rekrute.source.ts  (rewritten)
+[ ] backend/src/ingestion/sources/emploima.source.ts (rewritten)
+[ ] backend/src/ingestion/sources/anapec.source.ts   (rewritten)
+[ ] backend/src/ingestion/sources/freelancema.source.ts (rewritten)
+
+Do NOT touch: ingestion.service.ts, jobs.service.ts, schema.prisma,
+frontend code, or any other file.
