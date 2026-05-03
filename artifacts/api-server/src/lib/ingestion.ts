@@ -3,7 +3,6 @@ import { and, eq } from "drizzle-orm";
 import { logger } from "./logger";
 import type { InsertJob } from "@workspace/db";
 import type { JobSource } from "./sources/types";
-import { RekruteSource } from "./sources/rekrute.source";
 import { EmploiMaSource } from "./sources/emploima.source";
 import { AnapecSource } from "./sources/anapec.source";
 import { LinkedInSource } from "./sources/linkedin.source";
@@ -627,7 +626,6 @@ export async function runIngestion(): Promise<{
 
   // Build the live source registry
   const liveSources: JobSource[] = [
-    new RekruteSource(),
     new EmploiMaSource(),
     new AnapecSource(),
     new LinkedInSource(),

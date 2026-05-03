@@ -25,6 +25,49 @@ export class RekruteSource implements JobSource {
 
   private readonly BASE_URL = "https://www.rekrute.com";
   private readonly MAX_PAGES = 3;
+  private readonly IT_KEYWORDS = [
+    "developer",
+    "développeur",
+    "engineer",
+    "ingénieur",
+    "software",
+    "web",
+    "frontend",
+    "front-end",
+    "backend",
+    "back-end",
+    "full stack",
+    "full-stack",
+    "mobile",
+    "android",
+    "ios",
+    "flutter",
+    "react",
+    "vue",
+    "angular",
+    "node",
+    "php",
+    "laravel",
+    "symfony",
+    "java",
+    "python",
+    "devops",
+    "cloud",
+    "data",
+    "data scientist",
+    "data engineer",
+    "cyber",
+    "cybersécurité",
+    "security",
+    "sre",
+    "qa",
+    "test",
+    "tech",
+    "informatique",
+    "it ",
+    "it/",
+    "digital",
+  ];
 
   async fetch(): Promise<InsertJob[]> {
     let browser: Browser | undefined;
@@ -53,7 +96,7 @@ export class RekruteSource implements JobSource {
         }
 
         const baseUrl = this.BASE_URL;
-        const pageJobs = await page.evaluate((base: string) => {
+        const pageJobs = await page.evaluate((base: string, keywords: string[]) => {
           return Array.from(document.querySelectorAll("li.post-id"))
             .map((card) => {
               // Title & URL — a.titreJob is the confirmed selector
@@ -89,10 +132,14 @@ export class RekruteSource implements JobSource {
               const contractMatch = infoText.match(/Type de contrat[^:]*:\s*(CDI|CDD|Freelance|Stage|Alternance|Intérim)/i);
               const contractType = contractMatch?.[1] ?? "";
 
+              const haystack = `${title} ${company} ${location} ${snippet} ${infoText}`.toLowerCase();
+              const isIT = keywords.some((keyword) => haystack.includes(keyword));
+              if (!isIT) return null;
+
               return { title, company, location, applyUrl, postedText, snippet, contractType, fullText: infoText };
             })
             .filter(Boolean);
-        }, baseUrl);
+        }, baseUrl, this.IT_KEYWORDS);
 
         if (pageJobs.length === 0) break;
 
