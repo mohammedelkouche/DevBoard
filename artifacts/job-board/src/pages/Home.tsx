@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 
-const COUNTRIES = ["Morocco", "France", "Belgium", "Canada", "USA", "Europe", "Remote"];
+const COUNTRIES = ["Morocco", "France", "Belgium", "Canada", "USA", "Germany", "Europe", "Remote"];
 const LEVELS = ["Junior", "Mid", "Senior", "Lead"];
 const TYPES = ["Full-time", "Freelance", "Contract", "Remote"];
 const STACKS = ["React", "Node.js", "Python", "TypeScript", "Java", "Go", "Rust", "Vue.js", "Angular", "Docker", "Kubernetes", "AWS", "PostgreSQL"];

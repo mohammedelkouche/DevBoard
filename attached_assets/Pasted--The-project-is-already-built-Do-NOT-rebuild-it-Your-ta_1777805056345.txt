@@ -1,0 +1,173 @@
+
+The project is already built. Do NOT rebuild it.
+Your task is to EXTEND the ingestion layer to add new job sources,
+especially Moroccan platforms.
+
+─────────────────────────────────────────
+🎯 OBJECTIVE
+─────────────────────────────────────────
+Add multiple new job sources to backend/src/ingestion/sources/
+Each source fetches, scrapes, or reads jobs and returns Job[] 
+using the existing Job model (already in Prisma).
+
+─────────────────────────────────────────
+📌 SOURCES TO ADD (in order of priority)
+─────────────────────────────────────────
+
+── SOURCE 1: Rekrute.com (Morocco #1)
+   Strategy : HTTP scraping with Cheerio (no JS rendering needed)
+   URL      : https://www.rekrute.com/offres.html?s=3&p=1&o=1
+              (s=3 filters IT/tech jobs, p=page number)
+   File     : backend/src/ingestion/sources/rekrute.source.ts
+   
+   Scrape each job card and extract:
+   - title        → .post-title or h2 a
+   - company      → .company-name
+   - location     → city text (e.g. "Casablanca", "Rabat")
+   - type         → contract type text
+   - postedAt     → date text → parse to Date
+   - applyUrl     → href of the job detail link
+   - description  → fetch the job detail page and extract .job-detail or main content
+   
+   Pagination: loop pages 1 to 5 (p=1 to p=5), stop if no jobs found.
+   Set country = "Morocco" for all results.
+   Set source  = "rekrute"
+
+── SOURCE 2: Emploi.ma (Morocco #2)
+   Strategy : HTTP scraping with Cheerio
+   URL      : https://www.emploi.ma/recherche-jobs-maroc/informatique-r16.html
+   File     : backend/src/ingestion/sources/emploima.source.ts
+   
+   Scrape:
+   - title     → job card title link
+   - company   → company name element
+   - location  → location span
+   - type      → contract type
+   - applyUrl  → detail page link
+   - postedAt  → date element
+   
+   Pagination: loop ?page=1 to ?page=5
+   Set country = "Morocco", source = "emploima"
+
+── SOURCE 3: Anapec.org (Official Morocco gov job board)
+   Strategy : HTTP scraping with Cheerio
+   URL      : https://www.anapec.org/sigec-app-rv/fr/demandeurs/rechercheoffre/index?filiere=INFORMATIQUE
+   File     : backend/src/ingestion/sources/anapec.source.ts
+   
+   Scrape job listings (they are server-rendered HTML).
+   Set country = "Morocco", source = "anapec"
+
+── SOURCE 4: LinkedIn public search (light scraping, no login)
+   Strategy : Scrape the PUBLIC LinkedIn job search page (no auth)
+   URL      : https://www.linkedin.com/jobs/search/?keywords=developpeur&location=Maroc&f_TP=1%2C2
+   File     : backend/src/ingestion/sources/linkedin.source.ts
+
+   IMPORTANT rules for LinkedIn:
+   - Use Puppeteer (headless browser) — LinkedIn requires JS rendering
+   - Do NOT log in — only scrape the public search page
+   - Add a random delay of 2–5 seconds between requests
+   - Set a realistic User-Agent header
+   - Only scrape: title, company, location, applyUrl, postedAt
+   - Do NOT store personal data or recruiter info
+   - Limit to 2 pages max (25 jobs per page = 50 jobs max)
+   - If LinkedIn blocks the request (status 429 or redirect to login),
+     catch the error, log a warning, and return [] without crashing
+
+   Set country based on location field, source = "linkedin-public"
+
+── SOURCE 5: Freelance.ma (Moroccan freelance platform)
+   Strategy : HTTP scraping with Cheerio
+   URL      : https://www.freelance.ma/projets/cat/developpement-web
+   File     : backend/src/ingestion/sources/freelancema.source.ts
+   
+   Scrape project/mission listings as jobs.
+   Set type = "Freelance", country = "Morocco", source = "freelancema"
+
+─────────────────────────────────────────
+🔧 TECHNICAL REQUIREMENTS
+─────────────────────────────────────────
+
+Install these packages (backend):
+  npm install cheerio axios puppeteer
+  npm install --save-dev @types/cheerio
+
+Each source file must follow this interface:
+
+  /**
+   * Interface that every job source must implement.
+   * fetch() returns a normalized array of Job objects.
+   */
+  export interface JobSource {
+    name: string;
+    fetch(): Promise[]>;
+  }
+
+Each source class must:
+  1. Have a JSDoc comment block explaining the source and strategy
+  2. Have a JSDoc comment on the fetch() method
+  3. Add inline comments explaining HTML selectors used
+  4. Handle errors with try/catch — never crash the whole ingestion
+  5. Return [] on failure (log the error with NestJS Logger)
+
+─────────────────────────────────────────
+🔄 UPDATE INGESTION SERVICE
+─────────────────────────────────────────
+
+In backend/src/ingestion/ingestion.service.ts:
+  - Import and register all new sources
+  - Run all sources in parallel: await Promise.allSettled([...])
+  - After fetching, run deduplication by (title + company) before DB insert
+  - Log per source: how many jobs fetched, how many were new
+
+─────────────────────────────────────────
+🌍 UPDATE COUNTRY FILTER
+─────────────────────────────────────────
+
+In the frontend FilterBar, update the country dropdown to include:
+  Morocco, France, Belgium, Canada, USA, Germany, Remote, Europe
+
+Make sure the /jobs?country=Morocco filter works end-to-end.
+
+─────────────────────────────────────────
+🛡️ ERROR HANDLING RULES
+─────────────────────────────────────────
+
+- If a source is blocked (403, 429, timeout): log warning, return []
+- If HTML structure changed (selector returns null): log warning, skip job
+- Never let one source failure crash the full ingestion run
+- Add a MAX_RETRIES = 2 constant with a 3s delay between retries
+
+─────────────────────────────────────────
+🧪 MOCK DATA UPDATE
+─────────────────────────────────────────
+
+Update mock.source.ts to add 15 more Moroccan mock jobs:
+  - Mix of: Casablanca, Rabat, Marrakech, Agadir
+  - Mix of: full-time, freelance, internship
+  - Stacks: React, Node.js, Python, Laravel, Flutter, DevOps
+  - Levels: Junior, Mid, Senior
+  These serve as fallback when scrapers are blocked.
+
+─────────────────────────────────────────
+📄 OUTPUT REQUIRED
+─────────────────────────────────────────
+
+[ ] backend/src/ingestion/sources/rekrute.source.ts
+[ ] backend/src/ingestion/sources/emploima.source.ts
+[ ] backend/src/ingestion/sources/anapec.source.ts
+[ ] backend/src/ingestion/sources/linkedin.source.ts
+[ ] backend/src/ingestion/sources/freelancema.source.ts
+[ ] Updated ingestion.service.ts
+[ ] Updated mock.source.ts (15 new Moroccan jobs)
+[ ] Updated frontend FilterBar (Morocco in country dropdown)
+[ ] Updated README.md with new sources listed
+
+─────────────────────────────────────────
+⚠️ DO NOT
+─────────────────────────────────────────
+
+- Do NOT rebuild the entire project
+- Do NOT change the DB schema or existing API endpoints
+- Do NOT log in to any platform
+- Do NOT store cookies or sessions
+- Do NOT remove Remotive source (keep it)
