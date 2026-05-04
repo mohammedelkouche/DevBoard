@@ -28,8 +28,10 @@ export class RekruteSource implements JobSource {
   private readonly IT_KEYWORDS = [
     "developer",
     "développeur",
+    "developpeur",
     "engineer",
     "ingénieur",
+    "ingenieur",
     "software",
     "web",
     "frontend",
@@ -51,23 +53,61 @@ export class RekruteSource implements JobSource {
     "symfony",
     "java",
     "python",
+    "django",
+    "spring",
     "devops",
     "cloud",
+    "aws",
+    "azure",
+    "gcp",
     "data",
     "data scientist",
     "data engineer",
+    "machine learning",
+    "ml",
+    "ai",
     "cyber",
     "cybersécurité",
+    "cybersecurite",
     "security",
+    "sécurité",
     "sre",
     "qa",
+    "quality assurance",
     "test",
+    "testing",
     "tech",
     "informatique",
     "it ",
     "it/",
-    "digital",
+    "système",
+    "systeme",
+    "network",
+    "réseau",
+    "reseau",
+    "database",
+    "base de données",
+    "sql",
+    "nosql",
+    "scrum",
+    "agile",
+    "product owner",
+    "product manager",
+    "ux",
+    "ui",
+    "designer",
   ];
+
+  /**
+   * Returns true if the job title or description contains at least one IT-related keyword.
+   *
+   * @param title - The job title to check
+   * @param description - The job description (optional fallback)
+   */
+  private isITJob(title: string, description: string = ""): boolean {
+    const text = `${title} ${description}`.toLowerCase();
+    return this.IT_KEYWORDS.some((keyword) => text.includes(keyword.toLowerCase()));
+  }
 
   async fetch(): Promise<InsertJob[]> {
     let browser: Browser | undefined;
@@ -96,7 +136,7 @@ export class RekruteSource implements JobSource {
         }
 
         const baseUrl = this.BASE_URL;
-        const pageJobs = await page.evaluate((base: string, keywords: string[]) => {
+        const pageJobs = await page.evaluate((base: string) => {
           return Array.from(document.querySelectorAll("li.post-id"))
             .map((card) => {
               // Title & URL — a.titreJob is the confirmed selector
@@ -132,18 +172,20 @@ export class RekruteSource implements JobSource {
               const contractMatch = infoText.match(/Type de contrat[^:]*:\s*(CDI|CDD|Freelance|Stage|Alternance|Intérim)/i);
               const contractType = contractMatch?.[1] ?? "";
 
-              const haystack = `${title} ${company} ${location} ${snippet} ${infoText}`.toLowerCase();
-              const isIT = keywords.some((keyword) => haystack.includes(keyword));
-              if (!isIT) return null;
-
               return { title, company, location, applyUrl, postedText, snippet, contractType, fullText: infoText };
             })
             .filter(Boolean);
-        }, baseUrl, this.IT_KEYWORDS);
+        }, baseUrl);
 
-        if (pageJobs.length === 0) break;
+        const itJobs = pageJobs.filter((job) => this.isITJob(job.title, job.fullText));
+        logger.info(
+          { source: this.name, total: pageJobs.length, kept: itJobs.length },
+          `[rekrute] ${pageJobs.length} total scraped → ${itJobs.length} IT jobs after filter`
+        );
 
-        for (const job of pageJobs) {
+        if (itJobs.length === 0) break;
+
+        for (const job of itJobs) {
           if (!job) continue;
           results.push({
             title: job.title,
@@ -162,7 +204,7 @@ export class RekruteSource implements JobSource {
           });
         }
 
-        logger.info({ source: this.name, pageNum, count: pageJobs.length }, "Rekrute page scraped");
+        logger.info({ source: this.name, pageNum, count: itJobs.length }, "Rekrute page scraped");
 
         if (pageNum < this.MAX_PAGES) await randomDelay(2000, 3500);
       }

@@ -1,0 +1,99 @@
+
+Do NOT rebuild or restructure the project.
+Do NOT remove Rekrute from the ingestion pipeline.
+Only modify: backend/src/ingestion/sources/rekrute.source.ts
+
+─────────────────────────────────────────
+🎯 PROBLEM
+─────────────────────────────────────────
+Rekrute returns 131 jobs but most are NOT IT-related
+(commercial agents, call center, insurance, sales...).
+We need to keep Rekrute active but filter its output
+to only include genuine tech/IT job offers.
+
+─────────────────────────────────────────
+✅ SOLUTION: ADD AN IT KEYWORD FILTER
+─────────────────────────────────────────
+
+After scraping all Rekrute jobs, before returning the array,
+apply a filter function that checks the job title (and
+optionally the description) against an IT keyword list.
+
+Add this constant and function inside rekrute.source.ts:
+
+/**
+ * List of keywords that identify a genuine IT/tech job offer.
+ * Matching is case-insensitive and checks the job title first,
+ * then falls back to checking the description if title has no match.
+ */
+const IT_KEYWORDS: string[] = [
+  "developer", "développeur", "developpeur",
+  "engineer", "ingénieur", "ingenieur",
+  "software", "web", "frontend", "front-end",
+  "backend", "back-end", "full stack", "full-stack",
+  "mobile", "android", "ios", "flutter",
+  "react", "vue", "angular", "node",
+  "php", "laravel", "symfony",
+  "java", "python", "django", "spring",
+  "devops", "cloud", "aws", "azure", "gcp",
+  "data", "data scientist", "data engineer", "machine learning", "ml", "ai",
+  "cyber", "cybersécurité", "cybersecurite", "security", "sécurité",
+  "sre", "qa", "quality assurance", "test", "testing",
+  "tech", "informatique", "it ", "it/",
+  "système", "systeme", "network", "réseau", "reseau",
+  "database", "base de données", "sql", "nosql",
+  "scrum", "agile", "product owner", "product manager",
+  "ux", "ui", "designer",
+];
+
+/**
+ * Returns true if the job title or description contains
+ * at least one IT-related keyword (case-insensitive).
+ * 
+ * @param title - The job title to check
+ * @param description - The job description (optional fallback)
+ */
+function isITJob(title: string, description: string = ''): boolean {
+  const text = (title + ' ' + description).toLowerCase();
+  return IT_KEYWORDS.some(keyword => text.includes(keyword.toLowerCase()));
+}
+
+─────────────────────────────────────────
+🔧 WHERE TO APPLY THE FILTER
+─────────────────────────────────────────
+
+In the fetch() method of rekrute.source.ts, after building
+the jobs array and before returning it, add:
+
+  // Filter to IT-relevant jobs only.
+  // Rekrute's IT category still includes non-tech roles,
+  // so we validate each title against our IT keyword list.
+  const itJobs = jobs.filter(job =>
+    isITJob(job.title ?? '', job.description ?? '')
+  );
+
+  this.logger.log(
+    `[rekrute] ${jobs.length} total scraped → ${itJobs.length} IT jobs after filter`
+  );
+
+  return itJobs;
+
+─────────────────────────────────────────
+📋 RULES
+─────────────────────────────────────────
+
+- Keep Rekrute active in the ingestion pipeline (do NOT disable it)
+- Do NOT modify ingestion.service.ts
+- Do NOT modify any other source file
+- Do NOT change the Job model or DB schema
+- The filter must be applied AFTER scraping, BEFORE returning
+- Log how many jobs were kept vs total scraped (as shown above)
+- Keep all existing JSDoc comments and add one above isITJob()
+
+─────────────────────────────────────────
+📦 OUTPUT REQUIRED
+─────────────────────────────────────────
+
+[ ] backend/src/ingestion/sources/rekrute.source.ts
+    (same file, only adds IT_KEYWORDS constant,
+     isITJob() function, and the filter call in fetch())
