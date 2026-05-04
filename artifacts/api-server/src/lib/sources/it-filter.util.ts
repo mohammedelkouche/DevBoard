@@ -4,27 +4,36 @@
  * keyword is dropped before being saved to the database.
  */
 export const IT_KEYWORDS: string[] = [
-  // English
-  "developer", "engineer", "software", "web", "frontend", "front-end",
-  "backend", "back-end", "full stack", "full-stack", "mobile", "android",
-  "ios", "flutter", "react", "vue", "angular", "node", "php", "laravel",
-  "symfony", "java", "python", "django", "spring", "devops", "cloud",
-  "aws", "azure", "gcp", "data", "machine learning", "deep learning",
-  "ml", "ai", "artificial intelligence", "cyber", "security", "sre",
-  "qa", "quality assurance", "testing", "tech", "network", "database",
-  "sql", "nosql", "scrum", "agile", "product owner", "product manager",
-  "ux", "ui", "designer", "architect", "infra", "infrastructure",
-  "embedded", "c++", "c#", ".net", "kotlin", "swift", "typescript",
-  "blockchain", "erp", "sap", "odoo", "salesforce", "power bi", "tableau",
-  "analyst", "business intelligence", "bi", "big data", "spark", "hadoop",
-  // French
-  "développeur", "developpeur", "ingénieur", "ingenieur", "informatique",
-  "logiciel", "système", "systeme", "réseau", "reseau", "sécurité",
-  "securite", "données", "donnees", "analyste", "concepteur", "intégrateur",
-  "integrateur", "technicien", "administrateur", "it ", "it/", "digital",
-  "numérique", "numerique", "programmeur", "architecte",
-  // Arabic transliterated
-  "mouhandis", "mouhendis", "moutadarib",
+  // Languages & Frameworks
+  "javascript", "typescript", "python", "java", "php", "kotlin", "swift",
+  "c++", "c#", ".net", "ruby", "golang", "go ", "rust", "scala",
+  "react", "vue", "angular", "node", "laravel", "symfony", "django",
+  "spring", "flutter", "express", "nextjs", "next.js", "nestjs",
+
+  // Roles (English)
+  "developer", "engineer", "software", "programmer",
+  "frontend", "front-end", "backend", "back-end",
+  "full stack", "full-stack", "mobile", "android", "ios",
+  "devops", "sre", "architect",
+
+  // Roles (French)
+  "développeur", "developpeur", "ingénieur", "ingenieur",
+  "programmeur", "architecte", "informatique",
+
+  // Domains
+  "web", "cloud", "embedded", "blockchain",
+  "cybersecurity", "cybersécurité", "cyber",
+  "machine learning", "deep learning", "artificial intelligence",
+  "data science", "data engineer", "big data",
+
+  // Tools & Infra
+  "aws", "azure", "gcp", "docker", "kubernetes", "linux",
+  "sql", "nosql", "mongodb", "postgresql", "redis",
+  "spark", "hadoop", "tensorflow", "pytorch",
+  "git", "ci/cd", "mlops",
+
+  // UI/UX (only strict tech design)
+  "ux/ui", "ui/ux",
 ];
 
 /**
