@@ -3,6 +3,7 @@ import { logger } from "../logger";
 import type { JobSource } from "./types";
 import { inferLevel, inferType, extractStack } from "./types";
 import { getPage, randomDelay } from "./browser.util";
+import { isITJob, isBlocked } from "./it-filter.util";
 import type { Browser } from "puppeteer";
 
 /**
@@ -17,113 +18,38 @@ import type { Browser } from "puppeteer";
  *   Posted date    : em.date span:first-child  — format DD/MM/YYYY
  *   Detail list    : second .info div > ul > li  (sector, function, contract…)
  *
- * URL pattern: https://www.rekrute.com/offres.html?s=3&p={page}&o=1
- *   s=3 → IT & Télécommunications (50 results/page)
+ * URL pattern: https://www.rekrute.com/offres.html?s=3&p={page}&o=1&c=19
+ *   s=3  → IT & Télécommunications (50 results/page)
+ *   c=19 → "Informatique / Réseaux / Télécoms" sub-category — reduces non-IT noise
  */
 export class RekruteSource implements JobSource {
   name = "rekrute";
 
   private readonly BASE_URL = "https://www.rekrute.com";
   private readonly MAX_PAGES = 3;
-  private readonly IT_KEYWORDS = [
-    "developer",
-    "développeur",
-    "developpeur",
-    "engineer",
-    "ingénieur",
-    "ingenieur",
-    "software",
-    "web",
-    "frontend",
-    "front-end",
-    "backend",
-    "back-end",
-    "full stack",
-    "full-stack",
-    "mobile",
-    "android",
-    "ios",
-    "flutter",
-    "react",
-    "vue",
-    "angular",
-    "node",
-    "php",
-    "laravel",
-    "symfony",
-    "java",
-    "python",
-    "django",
-    "spring",
-    "devops",
-    "cloud",
-    "aws",
-    "azure",
-    "gcp",
-    "data",
-    "data scientist",
-    "data engineer",
-    "machine learning",
-    "ml",
-    "ai",
-    "cyber",
-    "cybersécurité",
-    "cybersecurite",
-    "security",
-    "sécurité",
-    "sre",
-    "qa",
-    "quality assurance",
-    "test",
-    "testing",
-    "tech",
-    "informatique",
-    "it ",
-    "it/",
-    "système",
-    "systeme",
-    "network",
-    "réseau",
-    "reseau",
-    "database",
-    "base de données",
-    "sql",
-    "nosql",
-    "scrum",
-    "agile",
-    "product owner",
-    "product manager",
-    "ux",
-    "ui",
-    "designer",
-  ];
-
-  /**
-   * Returns true if the job title or description contains at least one IT-related keyword.
-   *
-   * @param title - The job title to check
-   * @param description - The job description (optional fallback)
-   */
-  private isITJob(title: string, description: string = ""): boolean {
-    const text = `${title} ${description}`.toLowerCase();
-    return this.IT_KEYWORDS.some((keyword) => text.includes(keyword.toLowerCase()));
-  }
 
   async fetch(): Promise<InsertJob[]> {
     let browser: Browser | undefined;
-    const results: InsertJob[] = [];
+    const allScraped: InsertJob[] = [];
 
     try {
       const { page, browser: b } = await getPage();
       browser = b;
 
       for (let pageNum = 1; pageNum <= this.MAX_PAGES; pageNum++) {
-        const url = `${this.BASE_URL}/offres.html?s=3&p=${pageNum}&o=1`;
+        const url = `${this.BASE_URL}/offres.html?s=3&p=${pageNum}&o=1&c=19`;
 
         try {
           await page.goto(url, { waitUntil: "domcontentloaded", timeout: 25000 });
         } catch {
           logger.warn({ source: this.name, pageNum }, "Rekrute: navigation timeout");
+          break;
+        }
+
+        // Block detection
+        const pageTitle = await page.title();
+        if (isBlocked(pageTitle)) {
+          logger.warn({ source: this.name, pageTitle }, "Rekrute: blocked — aborting");
           break;
         }
 
@@ -148,7 +74,6 @@ export class RekruteSource implements JobSource {
               const pipeIdx = rawTitle.lastIndexOf(" | ");
               const title = pipeIdx > 0 ? rawTitle.slice(0, pipeIdx).trim() : rawTitle;
               const locationRaw = pipeIdx > 0 ? rawTitle.slice(pipeIdx + 3).trim() : "Morocco";
-              // Strip trailing "(Maroc)" or "(Morocco)" from location
               const location = locationRaw.replace(/\s*\((?:Maroc|Morocco)\)\s*$/i, "").trim() || "Morocco";
 
               const href = titleEl?.getAttribute("href") ?? "";
@@ -163,11 +88,11 @@ export class RekruteSource implements JobSource {
               const dateSpan = card.querySelector("em.date span") as HTMLElement | null;
               const postedText = dateSpan?.textContent?.trim() ?? "";
 
-              // Description — first .info div's span text
+              // Description snippet — first .info div's span text
               const descSpan = card.querySelector(".info span") as HTMLElement | null;
               const snippet = descSpan?.textContent?.trim() ?? "";
 
-              // Contract type — look for CDI/CDD/Freelance/Stage in the info ul
+              // Contract type
               const infoText = card.textContent ?? "";
               const contractMatch = infoText.match(/Type de contrat[^:]*:\s*(CDI|CDD|Freelance|Stage|Alternance|Intérim)/i);
               const contractType = contractMatch?.[1] ?? "";
@@ -177,17 +102,18 @@ export class RekruteSource implements JobSource {
             .filter(Boolean);
         }, baseUrl);
 
-        const itJobs = pageJobs.filter((job) => this.isITJob(job.title, job.fullText));
+        // Apply IT filter AFTER scraping, BEFORE returning — with log line
+        const itJobs = pageJobs.filter((job) => isITJob(job!.title, job!.fullText));
         logger.info(
-          { source: this.name, total: pageJobs.length, kept: itJobs.length },
+          { source: this.name, pageNum },
           `[rekrute] ${pageJobs.length} total scraped → ${itJobs.length} IT jobs after filter`
         );
 
-        if (itJobs.length === 0) break;
+        if (itJobs.length === 0 && pageNum === 1) break;
 
         for (const job of itJobs) {
           if (!job) continue;
-          results.push({
+          allScraped.push({
             title: job.title,
             company: job.company,
             location: job.location,
@@ -204,19 +130,17 @@ export class RekruteSource implements JobSource {
           });
         }
 
-        logger.info({ source: this.name, pageNum, count: itJobs.length }, "Rekrute page scraped");
-
         if (pageNum < this.MAX_PAGES) await randomDelay(2000, 3500);
       }
 
-      logger.info({ source: this.name, total: results.length }, "Rekrute fetch complete");
+      logger.info({ source: this.name, total: allScraped.length }, "Rekrute fetch complete");
     } catch (err) {
       logger.warn({ source: this.name, err }, "Rekrute scraping failed — returning partial results");
     } finally {
       await browser?.close();
     }
 
-    return results;
+    return allScraped;
   }
 
   /** Parses DD/MM/YYYY or relative French strings into Date. */

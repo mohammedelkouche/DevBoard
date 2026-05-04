@@ -1,0 +1,257 @@
+
+Do NOT rebuild the project. Do NOT touch the frontend, DB schema,
+or ingestion.service.ts unless told below.
+
+Your task: add new Moroccan job source files, create a shared IT filter
+utility, and apply that filter to ALL Moroccan sources including Rekrute.
+
+─────────────────────────────────────────
+STEP 1 — CREATE SHARED IT FILTER UTILITY
+─────────────────────────────────────────
+
+Create file: backend/src/ingestion/sources/it-filter.util.ts
+
+/**
+ * Shared IT job keyword filter used by ALL Moroccan scrapers.
+ * Any job whose title+description does not match at least one
+ * keyword is dropped before being saved to the database.
+ */
+export const IT_KEYWORDS: string[] = [
+  // English
+  "developer","engineer","software","web","frontend","front-end",
+  "backend","back-end","full stack","full-stack","mobile","android",
+  "ios","flutter","react","vue","angular","node","php","laravel",
+  "symfony","java","python","django","spring","devops","cloud",
+  "aws","azure","gcp","data","machine learning","deep learning",
+  "ml","ai","artificial intelligence","cyber","security","sre",
+  "qa","quality assurance","testing","tech","network","database",
+  "sql","nosql","scrum","agile","product owner","product manager",
+  "ux","ui","designer","architect","infra","infrastructure",
+  "embedded","c++","c#",".net","kotlin","swift","typescript",
+  "blockchain","erp","sap","odoo","salesforce","power bi","tableau",
+  "analyst","business intelligence","bi","big data","spark","hadoop",
+  // French
+  "développeur","developpeur","ingénieur","ingenieur","informatique",
+  "logiciel","système","systeme","réseau","reseau","sécurité",
+  "securite","données","donnees","analyste","concepteur","intégrateur",
+  "integrateur","technicien","administrateur","it ","it/","digital",
+  "numérique","numerique","programmeur","architecte",
+  // Arabic transliterated
+  "mouhandis","mouhendis","moutadarib",
+];
+
+/**
+ * Returns true if the job title or description contains
+ * at least one IT keyword (case-insensitive).
+ *
+ * @param title - job title string
+ * @param description - job description string (optional)
+ */
+export function isITJob(title = '', description = ''): boolean {
+  const haystack = (title + ' ' + description).toLowerCase();
+  return IT_KEYWORDS.some(kw => haystack.includes(kw.toLowerCase()));
+}
+
+─────────────────────────────────────────
+STEP 2 — UPDATE REKRUTE (already exists)
+─────────────────────────────────────────
+
+In rekrute.source.ts:
+- Remove any local IT_KEYWORDS / isITJob definitions
+- Import from it-filter.util.ts instead:
+    import { isITJob } from './it-filter.util';
+- Keep the filter call exactly as before:
+    const itJobs = jobs.filter(j => isITJob(j.title, j.description));
+- Also try a more specific Rekrute URL that targets IT:
+    https://www.rekrute.com/offres.html?s=3&p={page}&o=1&c=19
+  (c=19 is the "Informatique / Réseaux / Télécoms" category on Rekrute)
+  This reduces non-IT noise before we even filter.
+
+─────────────────────────────────────────
+STEP 3 — NEW SOURCE FILES (create each one)
+─────────────────────────────────────────
+
+All new sources must:
+  - Use Puppeteer via the existing browser.util.ts (getPage, randomDelay)
+  - Import and apply isITJob() filter before returning
+  - Set country = 'Morocco'
+  - Wrap everything in try/catch/finally (close browser in finally)
+  - Log: [sourcename] X scraped → Y IT jobs after filter
+  - Return [] on any error (never crash ingestion)
+  - Add JSDoc on class and fetch()
+
+══════════════════════════════
+FILE: emploima.source.ts (rewrite existing)
+══════════════════════════════
+URL pattern: https://www.emploi.ma/recherche-jobs-maroc/informatique-r16.html?page={n}
+- Wait for networkidle2
+- Extract: title, company, location, type, applyUrl, postedAt
+- Paginate pages 1–5 with randomDelay()
+- Apply isITJob filter
+- source = 'emploima'
+
+══════════════════════════════
+FILE: stagiairema.source.ts (NEW)
+══════════════════════════════
+URL: https://www.stagiaire.ma/offres-de-stage/?domaine=informatique&page={n}
+Strategy: Puppeteer + networkidle2
+Extract per card:
+  - title:    stage/internship title
+  - company:  company name
+  - location: city
+  - type:     'Internship'
+  - applyUrl: detail page link
+  - postedAt: posted date
+Paginate pages 1–4
+Apply isITJob filter
+source = 'stagiairema', country = 'Morocco'
+
+══════════════════════════════
+FILE: tanmia.source.ts (NEW)
+══════════════════════════════
+URL: https://tanmia.ma/emploi/?cat=informatique&paged={n}
+Strategy: Puppeteer + networkidle2
+Extract per listing:
+  - title, company, location, type, applyUrl, postedAt
+Paginate pages 1–3
+Apply isITJob filter
+source = 'tanmia', country = 'Morocco'
+
+══════════════════════════════
+FILE: optioncarriere.source.ts (NEW)
+══════════════════════════════
+URL: https://www.optioncarriere.ma/emploi.php?s=informatique&l=Maroc&p={n}
+Strategy: Puppeteer + networkidle2
+Extract per job card:
+  - title, company, location, type, applyUrl, postedAt
+Paginate pages 1–4
+Apply isITJob filter
+source = 'optioncarriere', country = 'Morocco'
+
+══════════════════════════════
+FILE: khdma.source.ts (NEW)
+══════════════════════════════
+URL: https://www.khdma.ma/emploi/maroc/informatique/?page={n}
+Strategy: Puppeteer + networkidle2
+Extract per card:
+  - title, company, location, type, applyUrl, postedAt
+Paginate pages 1–3
+Apply isITJob filter
+source = 'khdma', country = 'Morocco'
+
+══════════════════════════════
+FILE: dreamjob.source.ts (NEW)
+══════════════════════════════
+URL: https://www.dreamjob.ma/emploi-maroc-informatique.html?page={n}
+Strategy: Puppeteer + networkidle2
+Extract per listing:
+  - title, company, location, type, applyUrl, postedAt
+Paginate pages 1–3
+Apply isITJob filter
+source = 'dreamjob', country = 'Morocco'
+
+══════════════════════════════
+FILE: menaraemploi.source.ts (NEW)
+══════════════════════════════
+URL: https://emploi.menara.ma/annonces-emploi/informatique-internet/?page={n}
+Strategy: Puppeteer + networkidle2
+Extract per listing:
+  - title, company, location, type, applyUrl, postedAt
+Paginate pages 1–3
+Apply isITJob filter
+source = 'menaraemploi', country = 'Morocco'
+
+══════════════════════════════
+FILE: linkedin.source.ts (update existing)
+══════════════════════════════
+Update the existing LinkedIn scraper search URL to:
+  https://www.linkedin.com/jobs/search/?keywords=développeur+maroc&location=Maroc
+  AND run a second search:
+  https://www.linkedin.com/jobs/search/?keywords=ingénieur+informatique&location=Maroc
+Combine results from both searches.
+Apply isITJob filter.
+Still limit to 2 pages per search, randomDelay between requests.
+
+─────────────────────────────────────────
+STEP 4 — REGISTER ALL NEW SOURCES
+─────────────────────────────────────────
+
+In backend/src/ingestion/ingestion.service.ts:
+Import and add all new sources to the Promise.allSettled([]) array:
+  new RekruteSource(),
+  new EmploiMaSource(),
+  new StagiaireSource(),
+  new TanmiaSource(),
+  new OptionCarriereSource(),
+  new KhdmaSource(),
+  new DreamJobSource(),
+  new MenaraEmploiSource(),
+  new LinkedInSource(),
+  new RemotiveSource(),   // keep existing
+
+─────────────────────────────────────────
+STEP 5 — DEDUPLICATION (update existing)
+─────────────────────────────────────────
+
+With 10 sources now running, duplicates will increase.
+Update the deduplication logic in ingestion.service.ts to
+deduplicate by normalizing both title AND company:
+
+function normalizeStr(s: string): string {
+  return s.toLowerCase().trim()
+    .replace(/\s+/g, ' ')
+    .replace(/[éèê]/g, 'e')
+    .replace(/[àâ]/g, 'a')
+    .replace(/[ùû]/g, 'u')
+    .replace(/[îï]/g, 'i')
+    .replace(/[ôö]/g, 'o')
+    .replace(/[ç]/g, 'c');
+}
+
+// Deduplicate key = normalizeStr(title) + '|' + normalizeStr(company)
+// Jobs with same key = duplicates, keep only first occurrence
+
+─────────────────────────────────────────
+STEP 6 — GRACEFUL FAILURE PER SOURCE
+─────────────────────────────────────────
+
+Some of these sites WILL block Puppeteer on first try.
+For each source, if the page returns any of these, return []:
+  - HTTP status 403 or 429
+  - Page title contains "captcha", "robot", "blocked", "access denied"
+  - waitForSelector() times out after 15 seconds
+
+Add this check inside each fetch() after page.goto():
+  const title = await page.title();
+  const blocked = ['captcha','robot','blocked','access denied','403','429'];
+  if (blocked.some(b => title.toLowerCase().includes(b))) {
+    this.logger.warn(`[sourcename] Blocked — page title: "${title}"`);
+    return [];
+  }
+
+─────────────────────────────────────────
+📦 OUTPUT REQUIRED
+─────────────────────────────────────────
+
+[ ] backend/src/ingestion/sources/it-filter.util.ts       (new)
+[ ] backend/src/ingestion/sources/rekrute.source.ts       (updated)
+[ ] backend/src/ingestion/sources/emploima.source.ts      (updated)
+[ ] backend/src/ingestion/sources/stagiairema.source.ts   (new)
+[ ] backend/src/ingestion/sources/tanmia.source.ts        (new)
+[ ] backend/src/ingestion/sources/optioncarriere.source.ts(new)
+[ ] backend/src/ingestion/sources/khdma.source.ts         (new)
+[ ] backend/src/ingestion/sources/dreamjob.source.ts      (new)
+[ ] backend/src/ingestion/sources/menaraemploi.source.ts  (new)
+[ ] backend/src/ingestion/sources/linkedin.source.ts      (updated)
+[ ] backend/src/ingestion/ingestion.service.ts            (updated)
+
+─────────────────────────────────────────
+⚠️ DO NOT TOUCH
+─────────────────────────────────────────
+- frontend/ (any file)
+- prisma/schema.prisma
+- jobs.service.ts
+- jobs.controller.ts
+- remotive.source.ts
+- mock.source.ts
+- browser.util.ts

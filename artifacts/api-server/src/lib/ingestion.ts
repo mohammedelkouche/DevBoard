@@ -3,10 +3,17 @@ import { and, eq } from "drizzle-orm";
 import { logger } from "./logger";
 import type { InsertJob } from "@workspace/db";
 import type { JobSource } from "./sources/types";
+import { RekruteSource } from "./sources/rekrute.source";
 import { EmploiMaSource } from "./sources/emploima.source";
 import { AnapecSource } from "./sources/anapec.source";
 import { LinkedInSource } from "./sources/linkedin.source";
 import { FreelanceMaSource } from "./sources/freelancema.source";
+import { StagiaireSource } from "./sources/stagiairema.source";
+import { TanmiaSource } from "./sources/tanmia.source";
+import { OptionCarriereSource } from "./sources/optioncarriere.source";
+import { KhdmaSource } from "./sources/khdma.source";
+import { DreamJobSource } from "./sources/dreamjob.source";
+import { MenaraEmploiSource } from "./sources/menaraemploi.source";
 
 // ─── Mock data source ────────────────────────────────────────────────────────
 
@@ -567,17 +574,36 @@ async function fetchRemotiveJobs(): Promise<InsertJob[]> {
 // ─── Deduplication ───────────────────────────────────────────────────────────
 
 /**
+ * Normalizes a string for deduplication comparison.
+ * Lowercases, trims, collapses whitespace, and strips French diacritics
+ * so "Développeur React" and "developpeur react" are treated as the same job.
+ */
+function normalizeStr(s: string): string {
+  return s
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/[éèê]/g, "e")
+    .replace(/[àâ]/g, "a")
+    .replace(/[ùû]/g, "u")
+    .replace(/[îï]/g, "i")
+    .replace(/[ôö]/g, "o")
+    .replace(/[ç]/g, "c");
+}
+
+/**
  * Deduplicates a list of jobs against existing DB records.
- * Uses (title + company) as the unique key to avoid duplicates across ingestion runs.
+ * Uses normalizeStr(title) + '|' + normalizeStr(company) as the unique key
+ * so accented variants ("Développeur" vs "Developpeur") are treated as the same job.
  * Also deduplicates within the incoming batch itself before hitting the DB.
  * @param jobs - Incoming jobs from all sources
  * @returns Jobs not already in the database
  */
 async function deduplicateJobs(jobs: InsertJob[]): Promise<InsertJob[]> {
-  // First deduplicate within the batch by (title + company) to avoid DB conflicts
+  // First deduplicate within the batch using normalized keys
   const seen = new Set<string>();
   const batchDeduped = jobs.filter((job) => {
-    const key = `${job.title.trim().toLowerCase()}|${job.company.trim().toLowerCase()}`;
+    const key = `${normalizeStr(job.title)}|${normalizeStr(job.company)}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -626,7 +652,14 @@ export async function runIngestion(): Promise<{
 
   // Build the live source registry
   const liveSources: JobSource[] = [
+    new RekruteSource(),
     new EmploiMaSource(),
+    new StagiaireSource(),
+    new TanmiaSource(),
+    new OptionCarriereSource(),
+    new KhdmaSource(),
+    new DreamJobSource(),
+    new MenaraEmploiSource(),
     new AnapecSource(),
     new LinkedInSource(),
     new FreelanceMaSource(),
