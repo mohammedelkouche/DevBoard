@@ -1,0 +1,172 @@
+
+Do NOT rebuild the project.
+Only modify the files listed in the OUTPUT section.
+
+─────────────────────────────────────────
+FEATURE 1 — DATE FILTER (how old can a job be)
+─────────────────────────────────────────
+
+Add a "Posted within" filter with these options:
+  - Last 24 hours
+  - Last 7 days    ← default on page load
+  - Last 30 days
+  - Last 3 months
+  - All time
+
+BACKEND — jobs.service.ts:
+Add a `postedWithin` query param (number of days):
+  ?postedWithin=7   → only jobs where postedAt >= now - 7 days
+  ?postedWithin=30  → last 30 days
+  ?postedWithin=0   → all time (no date filter)
+
+In the Prisma query, add this condition when postedWithin > 0:
+  where: {
+    ...existingFilters,
+    postedAt: {
+      gte: new Date(Date.now() - postedWithin * 24 * 60 * 60 * 1000)
+    }
+  }
+
+FRONTEND — FilterBar.tsx:
+Add a styled dropdown or button group for "Posted within":
+  [ Last 24h ] [ Last 7 days ] [ Last 30 days ] [ Last 3 months ] [ All time ]
+  Active selection is highlighted.
+  Default = "Last 7 days" (send postedWithin=7 on first load).
+
+─────────────────────────────────────────
+FEATURE 2 — MULTI-SELECT FILTERS
+─────────────────────────────────────────
+
+Currently filters are single-select dropdowns.
+Replace ALL filter dropdowns with multi-select checkboxes.
+
+The categories to support multi-select:
+
+  LEVEL:    [ ] Junior  [ ] Mid  [ ] Senior  [ ] Lead
+  TYPE:     [ ] Full-time  [ ] Freelance  [ ] Contract  [ ] Internship  [ ] Remote
+  COUNTRY:  [ ] Morocco  [ ] France  [ ] Belgium  [ ] Canada  [ ] USA  [ ] Remote
+  STACK:    searchable tag input (explained below)
+
+── STACK FILTER (special — tag input):
+  Instead of a dropdown, use a tag/chip input:
+  - User types a tech name (e.g. "react")
+  - Matching suggestions appear from a preset list
+  - User clicks to add it as a tag chip
+  - Multiple chips can be added: [React ×] [Node.js ×] [Python ×]
+  - Each chip has an × to remove it
+  - Preset suggestion list:
+    JavaScript, TypeScript, Python, Java, PHP, C#, C++, Go, Ruby, Rust,
+    React, Vue, Angular, Next.js, Node.js, Laravel, Symfony, Django,
+    Spring, Flutter, React Native, Express,
+    Docker, Kubernetes, AWS, Azure, GCP, Linux,
+    MongoDB, PostgreSQL, MySQL, Redis, SQL,
+    Machine Learning, TensorFlow, PyTorch,
+    Git, CI/CD, DevOps
+
+── CHECKBOX BEHAVIOR:
+  - Checking multiple items = OR logic
+    (Junior OR Mid) → show jobs that are Junior or Mid
+    (React OR Node) → show jobs that mention React or Node
+  - Unchecking all = no filter applied for that category
+  - Each category has a "Clear" link next to its label
+
+BACKEND — update GET /jobs endpoint:
+  Current: ?level=Senior (single value)
+  New:     ?level=Junior,Mid  (comma-separated → split and use IN query)
+
+  Current: ?stack=React (single)
+  New:     ?stack=React,Node.js,Python (comma-separated)
+           Backend checks: does job.stack array contain ANY of the values?
+           Prisma: { stack: { hasSome: stackArray } }
+
+  Current: ?country=Morocco (single)
+  New:     ?country=Morocco,France (comma-separated → IN query)
+
+  Current: ?type=Full-time (single)
+  New:     ?type=Full-time,Freelance (comma-separated → IN query)
+
+Update filter-jobs.dto.ts to accept comma-separated strings:
+  @IsOptional() @IsString() level?: string;    // "Junior,Mid"
+  @IsOptional() @IsString() stack?: string;    // "React,Node.js"
+  @IsOptional() @IsString() country?: string;  // "Morocco,France"
+  @IsOptional() @IsString() type?: string;     // "Full-time,Freelance"
+  @IsOptional() @IsNumber() postedWithin?: number; // days
+
+In jobs.service.ts, parse each param:
+  const levels = level ? level.split(',') : [];
+  const stacks = stack ? stack.split(',') : [];
+  // etc.
+  Then use Prisma `in` operator for scalar fields,
+  and `hasSome` for array fields (stack[]).
+
+─────────────────────────────────────────
+FRONTEND FILTER UI DESIGN
+─────────────────────────────────────────
+
+FilterBar layout (top of job listing page):
+
+┌─────────────────────────────────────────────────────┐
+│  🔍 [Search keyword input                         ]  │
+├──────────────┬──────────────┬───────────────────────┤
+│ Posted within│ Level        │ Job Type               │
+│ ○ 24h        │ ☐ Junior     │ ☐ Full-time            │
+│ ● 7 days     │ ☑ Mid        │ ☑ Freelance            │
+│ ○ 30 days    │ ☑ Senior     │ ☐ Contract             │
+│ ○ 3 months   │ ☐ Lead       │ ☐ Internship           │
+│ ○ All time   │              │ ☐ Remote               │
+├──────────────┴──────────────┴───────────────────────┤
+│ Country: ☐ Morocco  ☐ France  ☐ Remote  ☐ USA ...   │
+├─────────────────────────────────────────────────────┤
+│ Stack: [React ×] [Node.js ×]  type to add...        │
+│ Suggestions: Python  Vue  Laravel  Django  Docker   │
+├─────────────────────────────────────────────────────┤
+│              [ Clear all filters ]                   │
+└─────────────────────────────────────────────────────┘
+
+Styling rules:
+- Use Tailwind CSS only
+- Checkboxes: custom styled, accent color = brand primary
+- Active chips (stack tags): colored background with × button
+- "Clear all filters" button: visible only when any filter is active
+- Filter panel is collapsible on mobile (toggle button)
+- Show active filter count badge: "Filters (3)" when 3 filters active
+- Results count shown above job grid: "47 jobs found"
+
+─────────────────────────────────────────
+FRONTEND STATE MANAGEMENT
+─────────────────────────────────────────
+
+In the main page (app/page.tsx or jobs page):
+Use a single filterState object:
+  const [filters, setFilters] = useState({
+    search: '',
+    postedWithin: 7,       // default: last 7 days
+    levels: [],            // string[]
+    types: [],             // string[]
+    countries: [],         // string[]
+    stacks: [],            // string[]
+    page: 1,
+  });
+
+When ANY filter changes:
+  - Reset page to 1
+  - Rebuild query string from filterState
+  - Call the API: GET /jobs?level=Junior,Mid&stack=React,Node&postedWithin=7&page=1
+  - Update job list with new results
+
+─────────────────────────────────────────
+📦 OUTPUT REQUIRED
+─────────────────────────────────────────
+
+[ ] backend/src/jobs/dto/filter-jobs.dto.ts     (updated)
+[ ] backend/src/jobs/jobs.service.ts            (updated — multi-value IN queries)
+[ ] frontend/components/FilterBar.tsx           (rebuilt with checkboxes + tag input)
+[ ] frontend/app/page.tsx or jobs page          (updated filterState + API call)
+
+─────────────────────────────────────────
+⚠️ DO NOT TOUCH
+─────────────────────────────────────────
+- Any ingestion source file
+- prisma/schema.prisma
+- jobs.controller.ts (unless query param parsing needs updating)
+- Any other frontend component (JobCard, Pagination, etc.)
