@@ -1,26 +1,31 @@
+import axios from "axios";
+import * as cheerio from "cheerio";
 import type { InsertJob } from "@workspace/db";
 import { logger } from "../logger";
 import type { JobSource } from "./types";
-import { inferLevel, inferType, extractStack } from "./types";
-import { getPage, randomDelay } from "./browser.util";
-import { isITJob, isBlocked } from "./it-filter.util";
-import type { Browser } from "puppeteer";
+import { inferLevel, inferType, extractStack, sleep } from "./types";
+import { isITJob } from "./it-filter.util";
 
 /**
- * Rekrute.com source — Morocco's #1 job board for IT/tech roles.
- * Strategy: Puppeteer (headless Chromium).
+ * Rekrute.com source — Morocco's #1 job board.
+ * Strategy: Plain HTTP GET + Cheerio (no Puppeteer, no browser).
  *
- * Confirmed live HTML structure (inspected 2026-05-03):
- *   List container : ul#post-data  (also has class "job-list job-list2")
- *   Each card      : li.post-id
- *   Title link     : a.titreJob  — text is "Job Title | City (Country)"
- *   Company        : img.photo[alt]  inside .col-sm-2
- *   Posted date    : em.date span:first-child  — format DD/MM/YYYY
- *   Detail list    : second .info div > ul > li  (sector, function, contract…)
+ * Rekrute renders job listings server-side in the initial HTML response,
+ * so axios + cheerio works fine from any IP including Replit's datacenter.
  *
- * URL pattern: https://www.rekrute.com/offres.html?s=3&p={page}&o=1&c=19
- *   s=3  → IT & Télécommunications (50 results/page)
- *   c=19 → "Informatique / Réseaux / Télécoms" sub-category — reduces non-IT noise
+ * Confirmed HTML structure (inspected via plain curl):
+ *   Each card   : li.post-id
+ *   Title link  : a.titreJob  — text "Job Title | City (Maroc)"
+ *   Company     : img.photo[alt]
+ *   Posted date : em.date span:first-child  — format DD/MM/YYYY
+ *   Description : .info span (first one)
+ *   Info text   : full card text for contract type and IT filter
+ *
+ * URL: https://www.rekrute.com/offres.html?s=3&p={page}&o=1&c=19
+ *   s=3  → IT & Télécommunications sector
+ *   c=19 → Informatique / Réseaux / Télécoms sub-category
+ *
+ * Applies isITJob() filter after scraping. Returns [] on any network error.
  */
 export class RekruteSource implements JobSource {
   name = "rekrute";
@@ -28,122 +33,119 @@ export class RekruteSource implements JobSource {
   private readonly BASE_URL = "https://www.rekrute.com";
   private readonly MAX_PAGES = 3;
 
+  private readonly http = axios.create({
+    timeout: 15000,
+    headers: {
+      "User-Agent":
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+      "Accept":
+        "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+      "Accept-Language": "fr-MA,fr;q=0.9,ar;q=0.8,en;q=0.7",
+      "Cache-Control": "no-cache",
+    },
+  });
+
+  /**
+   * Fetches up to MAX_PAGES of Rekrute IT job listings via plain HTTP.
+   * Parses HTML with Cheerio using confirmed selectors.
+   * Applies IT keyword filter before returning.
+   */
   async fetch(): Promise<InsertJob[]> {
-    let browser: Browser | undefined;
     const allScraped: InsertJob[] = [];
 
-    try {
-      const { page, browser: b } = await getPage();
-      browser = b;
+    for (let pageNum = 1; pageNum <= this.MAX_PAGES; pageNum++) {
+      const url = `${this.BASE_URL}/offres.html?s=3&p=${pageNum}&o=1&c=19`;
 
-      for (let pageNum = 1; pageNum <= this.MAX_PAGES; pageNum++) {
-        const url = `${this.BASE_URL}/offres.html?s=3&p=${pageNum}&o=1&c=19`;
+      try {
+        const res = await this.http.get<string>(url);
 
-        try {
-          await page.goto(url, { waitUntil: "domcontentloaded", timeout: 25000 });
-        } catch {
-          logger.warn({ source: this.name, pageNum }, "Rekrute: navigation timeout");
+        if (res.status !== 200) {
+          logger.warn({ source: this.name, pageNum, status: res.status }, "Rekrute: non-200 response");
           break;
         }
 
-        // Block detection
-        const pageTitle = await page.title();
-        if (isBlocked(pageTitle)) {
-          logger.warn({ source: this.name, pageTitle }, "Rekrute: blocked — aborting");
-          break;
-        }
+        const $ = cheerio.load(res.data);
+        const pageJobs: InsertJob[] = [];
 
-        // Wait for the confirmed server-rendered job list element
-        try {
-          await page.waitForSelector("li.post-id", { timeout: 12000 });
-        } catch {
-          logger.info({ source: this.name, pageNum }, "Rekrute: no li.post-id found — end of results");
-          break;
-        }
+        $("li.post-id").each((_i, el) => {
+          try {
+            const $el = $(el);
 
-        const baseUrl = this.BASE_URL;
-        const pageJobs = await page.evaluate((base: string) => {
-          return Array.from(document.querySelectorAll("li.post-id"))
-            .map((card) => {
-              // Title & URL — a.titreJob is the confirmed selector
-              const titleEl = card.querySelector("a.titreJob") as HTMLAnchorElement | null;
-              const rawTitle = titleEl?.textContent?.trim() ?? "";
-              if (!rawTitle) return null;
+            // Title + URL: a.titreJob text is "Job Title | City (Maroc)"
+            const titleEl = $el.find("a.titreJob").first();
+            const rawTitle = titleEl.text().trim();
+            if (!rawTitle) return;
 
-              // Title format: "Job Title | City (Country)"
-              const pipeIdx = rawTitle.lastIndexOf(" | ");
-              const title = pipeIdx > 0 ? rawTitle.slice(0, pipeIdx).trim() : rawTitle;
-              const locationRaw = pipeIdx > 0 ? rawTitle.slice(pipeIdx + 3).trim() : "Morocco";
-              const location = locationRaw.replace(/\s*\((?:Maroc|Morocco)\)\s*$/i, "").trim() || "Morocco";
+            const pipeIdx = rawTitle.lastIndexOf(" | ");
+            const title = pipeIdx > 0 ? rawTitle.slice(0, pipeIdx).trim() : rawTitle;
+            const locationRaw = pipeIdx > 0 ? rawTitle.slice(pipeIdx + 3).trim() : "Morocco";
+            const location = locationRaw.replace(/\s*\((?:Maroc|Morocco)\)\s*$/i, "").trim() || "Morocco";
 
-              const href = titleEl?.getAttribute("href") ?? "";
-              const applyUrl = href.startsWith("http") ? href : href ? `${base}${href}` : base;
+            const href = titleEl.attr("href") ?? "";
+            const applyUrl = href.startsWith("http")
+              ? href
+              : href
+              ? `${this.BASE_URL}${href}`
+              : this.BASE_URL;
 
-              // Company name — img.photo alt attribute in the left col
-              const company =
-                (card.querySelector("img.photo") as HTMLImageElement | null)?.alt?.trim() ||
-                "Unknown Company";
+            // Company: img.photo[alt]
+            const company = $el.find("img.photo").first().attr("alt")?.trim() || "Unknown Company";
 
-              // Posted date — em.date span:first-child
-              const dateSpan = card.querySelector("em.date span") as HTMLElement | null;
-              const postedText = dateSpan?.textContent?.trim() ?? "";
+            // Posted date: em.date span:first-child
+            const postedText = $el.find("em.date span").first().text().trim();
 
-              // Description snippet — first .info div's span text
-              const descSpan = card.querySelector(".info span") as HTMLElement | null;
-              const snippet = descSpan?.textContent?.trim() ?? "";
+            // Description snippet: first .info span
+            const snippet = $el.find(".info span").first().text().trim();
 
-              // Contract type
-              const infoText = card.textContent ?? "";
-              const contractMatch = infoText.match(/Type de contrat[^:]*:\s*(CDI|CDD|Freelance|Stage|Alternance|Intérim)/i);
-              const contractType = contractMatch?.[1] ?? "";
+            // Contract type: regex over full card text
+            const fullText = $el.text();
+            const contractMatch = fullText.match(
+              /Type de contrat[^:]*:\s*(CDI|CDD|Freelance|Stage|Alternance|Intérim)/i
+            );
+            const contractType = contractMatch?.[1] ?? "";
 
-              return { title, company, location, applyUrl, postedText, snippet, contractType, fullText: infoText };
-            })
-            .filter(Boolean);
-        }, baseUrl);
+            pageJobs.push({
+              title,
+              company,
+              location,
+              country: "Morocco",
+              stack: extractStack(`${title} ${fullText}`),
+              level: inferLevel(title),
+              type: inferType(contractType),
+              description: snippet
+                ? `<p>${snippet}</p>`
+                : `<p><strong>${title}</strong> — ${company}.</p>`,
+              applyUrl,
+              source: this.name,
+              postedAt: this.parseDate(postedText),
+            });
+          } catch (err) {
+            logger.warn({ source: this.name, err }, "Rekrute: failed to parse card");
+          }
+        });
 
-        // Apply IT filter AFTER scraping, BEFORE returning — with log line
-        const itJobs = pageJobs.filter((job) => isITJob(job!.title, job!.fullText));
+        // Apply IT filter AFTER scraping, BEFORE accumulating — with log line
+        const itJobs = pageJobs.filter((j) => isITJob(j.title, j.description ?? ""));
         logger.info(
           { source: this.name, pageNum },
           `[rekrute] ${pageJobs.length} total scraped → ${itJobs.length} IT jobs after filter`
         );
 
+        allScraped.push(...itJobs);
+
         if (itJobs.length === 0 && pageNum === 1) break;
-
-        for (const job of itJobs) {
-          if (!job) continue;
-          allScraped.push({
-            title: job.title,
-            company: job.company,
-            location: job.location,
-            country: "Morocco",
-            stack: extractStack(`${job.title} ${job.fullText}`),
-            level: inferLevel(job.title),
-            type: inferType(job.contractType),
-            description: job.snippet
-              ? `<p>${job.snippet}</p>`
-              : `<p><strong>${job.title}</strong> — ${job.company}.</p>`,
-            applyUrl: job.applyUrl,
-            source: this.name,
-            postedAt: this.parseDate(job.postedText),
-          });
-        }
-
-        if (pageNum < this.MAX_PAGES) await randomDelay(2000, 3500);
+        if (pageNum < this.MAX_PAGES) await sleep(2000 + Math.random() * 1500);
+      } catch (err) {
+        logger.warn({ source: this.name, pageNum, err }, "Rekrute: HTTP request failed — returning partial results");
+        break;
       }
-
-      logger.info({ source: this.name, total: allScraped.length }, "Rekrute fetch complete");
-    } catch (err) {
-      logger.warn({ source: this.name, err }, "Rekrute scraping failed — returning partial results");
-    } finally {
-      await browser?.close();
     }
 
+    logger.info({ source: this.name, total: allScraped.length }, "Rekrute fetch complete");
     return allScraped;
   }
 
-  /** Parses DD/MM/YYYY or relative French strings into Date. */
+  /** Parses DD/MM/YYYY or relative French date strings into a Date. */
   private parseDate(raw: string): Date {
     const now = new Date();
     if (!raw) return now;

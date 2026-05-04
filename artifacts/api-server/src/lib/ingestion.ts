@@ -4,16 +4,8 @@ import { logger } from "./logger";
 import type { InsertJob } from "@workspace/db";
 import type { JobSource } from "./sources/types";
 import { RekruteSource } from "./sources/rekrute.source";
-import { EmploiMaSource } from "./sources/emploima.source";
 import { AnapecSource } from "./sources/anapec.source";
 import { LinkedInSource } from "./sources/linkedin.source";
-import { FreelanceMaSource } from "./sources/freelancema.source";
-import { StagiaireSource } from "./sources/stagiairema.source";
-import { TanmiaSource } from "./sources/tanmia.source";
-import { OptionCarriereSource } from "./sources/optioncarriere.source";
-import { KhdmaSource } from "./sources/khdma.source";
-import { DreamJobSource } from "./sources/dreamjob.source";
-import { MenaraEmploiSource } from "./sources/menaraemploi.source";
 
 // ─── Mock data source ────────────────────────────────────────────────────────
 
@@ -633,13 +625,11 @@ async function deduplicateJobs(jobs: InsertJob[]): Promise<InsertJob[]> {
  * source never stops the others. Results are deduplicated and inserted.
  *
  * Source registry:
- *   1. Remotive API       — remote software dev jobs worldwide
- *   2. Rekrute.com        — Morocco #1 job board (IT category)
- *   3. Emploi.ma          — Morocco #2 job board (informatique category)
- *   4. Anapec.org         — Morocco official government job board
- *   5. LinkedIn Public    — public Moroccan developer search (may be blocked)
- *   6. Freelance.ma       — Moroccan freelance project marketplace
- *   7. Mock data          — static fallback when all live sources return nothing
+ *   1. Remotive API    — remote software dev jobs worldwide (JSON API)
+ *   2. Rekrute.com     — Morocco #1 job board, HTTP + Cheerio (li.post-id, server-rendered)
+ *   3. Anapec.org      — Morocco government board (unreachable from datacenter, returns [])
+ *   4. LinkedIn Public — public Moroccan developer search, HTTP only (may be rate-limited)
+ *   5. Mock data       — static fallback when all live sources return nothing
  *
  * @returns Summary of new jobs added, total fetched, and active sources
  */
@@ -651,18 +641,14 @@ export async function runIngestion(): Promise<{
   logger.info("Ingestion started — running all sources in parallel");
 
   // Build the live source registry
+  // HTTP-only sources — no Puppeteer, work from Replit datacenter IPs:
+  //   Rekrute   — server-rendered HTML, axios + cheerio (li.post-id cards)
+  //   Anapec    — gracefully returns [] (government API unreachable from Replit)
+  //   LinkedIn  — public HTTP scrape (axios, may be blocked by LinkedIn)
   const liveSources: JobSource[] = [
     new RekruteSource(),
-    new EmploiMaSource(),
-    new StagiaireSource(),
-    new TanmiaSource(),
-    new OptionCarriereSource(),
-    new KhdmaSource(),
-    new DreamJobSource(),
-    new MenaraEmploiSource(),
     new AnapecSource(),
     new LinkedInSource(),
-    new FreelanceMaSource(),
   ];
 
   // Run Remotive and all scrapers in parallel — failures are isolated
