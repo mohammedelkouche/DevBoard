@@ -1,0 +1,70 @@
+Do NOT rebuild the project.
+Only modify the files listed in the OUTPUT section.
+
+─────────────────────────────────────────
+FEATURE 1 — DATE FILTER (how old can a job be)
+─────────────────────────────────────────
+
+Add a "Posted within" filter with these options:
+  - Last 24 hours
+  - Last 7 days    ← default on page load
+  - Last 30 days
+  - Last 3 months
+  - All time
+
+BACKEND — jobs.service.ts:
+Add a `postedWithin` query param (number of days):
+  ?postedWithin=7   → only jobs where postedAt >= now - 7 days
+  ?postedWithin=30  → last 30 days
+  ?postedWithin=0   → all time (no date filter)
+
+In the Prisma query, add this condition when postedWithin > 0:
+  where: {
+    ...existingFilters,
+    postedAt: {
+      gte: new Date(Date.now() - postedWithin * 24 * 60 * 60 * 1000)
+    }
+  }
+
+FRONTEND — FilterBar.tsx:
+Add a styled dropdown or button group for "Posted within":
+  [ Last 24h ] [ Last 7 days ] [ Last 30 days ] [ Last 3 months ] [ All time ]
+  Active selection is highlighted.
+  Default = "Last 7 days" (send postedWithin=7 on first load).
+
+─────────────────────────────────────────
+FEATURE 2 — MULTI-SELECT FILTERS
+─────────────────────────────────────────
+
+Currently filters are single-select dropdowns.
+Replace ALL filter dropdowns with multi-select checkboxes.
+
+The categories to support multi-select:
+
+  LEVEL:    [ ] Junior  [ ] Mid  [ ] Senior  [ ] Lead
+  TYPE:     [ ] Full-time  [ ] Freelance  [ ] Contract  [ ] Internship  [ ] Remote
+  COUNTRY:  [ ] Morocco  [ ] France  [ ] Belgium  [ ] Canada  [ ] USA  [ ] Remote
+  STACK:    searchable tag input (explained below)
+
+── STACK FILTER (special — tag input):
+  Instead of a dropdown, use a tag/chip input:
+  - User types a tech name (e.g. "react")
+  - Matching suggestions appear from a preset list
+  - User clicks to add it as a tag chip
+  - Multiple chips can be added: [React ×] [Node.js ×] [Python ×]
+  - Each chip has an × to remove it
+  - Preset suggestion list:
+    JavaScript, TypeScript, Python, Java, PHP, C#, C++, Go, Ruby, Rust,
+    React, Vue, Angular, Next.js, Node.js, Laravel, Symfony, Django,
+    Spring, Flutter, React Native, Express,
+    Docker, Kubernetes, AWS, Azure, GCP, Linux,
+    MongoDB, PostgreSQL, MySQL, Redis, SQL,
+    Machine Learning, TensorFlow, PyTorch,
+    Git, CI/CD, DevOps
+
+── CHECKBOX BEHAVIOR:
+  - Checking multiple items = OR logic
+    (Junior OR Mid) → show jobs that are Junior or Mid
+    (React OR Node) → show jobs that mention React or Node
+  - Unchecking all = no filter applied for that category
+  - Each category has a "Clear" link next to its label

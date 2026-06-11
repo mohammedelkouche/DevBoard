@@ -1,0 +1,41 @@
+what i would is just :
+─────────────────────────────────────────
+FRONTEND FILTER UI DESIGN
+─────────────────────────────────────────
+
+FilterBar layout (top of job listing page):
+
+┌─────────────────────────────────────────────────────┐
+│ 🔍 [Search keyword input ] │
+├──────────────┬──────────────┬───────────────────────┤
+│ Posted within│ Level │ Job Type │
+│ ○ 24h │ ☐ Junior │ ☐ Full-time │
+│ ● 7 days │ ☑ Mid │ ☑ Freelance │
+│ ○ 30 days │ ☑ Senior │ ☐ Contract │
+│ ○ 3 months │ ☐ Lead │ ☐ Internship │
+│ ○ All time │ │ ☐ Remote │
+├──────────────┴──────────────┴───────────────────────┤
+│ Country: ☐ Morocco ☐ France ☐ Remote ☐ USA ... │
+├─────────────────────────────────────────────────────┤
+│ Stack: [React ×] [Node.js ×] type to add... │
+│ Suggestions: Python Vue Laravel Django Docker │
+├─────────────────────────────────────────────────────┤
+│ [ Clear all filters ] │
+└─────────────────────────────────────────────────────┘
+
+Styling rules:
+
+Use Tailwind CSS only
+Checkboxes: custom styled, accent color = brand primary
+Active chips (stack tags): colored background with × button
+"Clear all filters" button: visible only when any filter is active
+Filter panel is collapsible on mobile (toggle button)
+Show active filter count badge: "Filters (3)" when 3 filters active
+Results count shown above job grid: "47 jobs found"
+The most important part is the OR logic on multi-select — if you pick Junior + Mid, you get jobs that are Junior or Mid, not jobs that are both at the same time (that would return nothing). Same for stack: picking React + Node shows jobs that mention React or Node.
+The default "Last 7 days" on page load is also important — without it, the board would show very old jobs from months ago mixed in with fresh ones.
+After Replit builds this, test these two scenarios specifically:
+Select Junior + Mid in Level → should show more results than selecting just one
+Add React then Node.js as stack chips → results should increase, not decrease
+
+If either behaves wrong (results go to 0 when adding more options), tell me and I'll fix the Prisma query logic.
