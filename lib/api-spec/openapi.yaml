@@ -56,6 +56,11 @@ paths:
           in: query
           schema:
             type: string
+        - name: postedWithin
+          in: query
+          description: Number of days to filter by recency (0 or omit = all time, 7 = last 7 days)
+          schema:
+            type: integer
         - name: page
           in: query
           schema:

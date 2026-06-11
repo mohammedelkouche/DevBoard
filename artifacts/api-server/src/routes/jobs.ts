@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { db, jobsTable } from "@workspace/db";
-import { ilike, and, sql, desc, eq } from "drizzle-orm";
+import { ilike, and, sql, desc, eq, inArray, or, gte } from "drizzle-orm";
 import {
   ListJobsQueryParams,
   GetJobParams,
@@ -15,7 +15,8 @@ const router: IRouter = Router();
 /**
  * GET /jobs
  * Returns a paginated, filtered list of jobs.
- * Supports filtering by country, stack (comma-separated), level, type, and keyword search.
+ * Supports OR multi-select for level/type/country (comma-separated),
+ * stack array overlap (&&), postedWithin date filter, and keyword search.
  */
 router.get("/jobs", async (req, res): Promise<void> => {
   const parsed = ListJobsQueryParams.safeParse(req.query);
@@ -24,44 +25,61 @@ router.get("/jobs", async (req, res): Promise<void> => {
     return;
   }
 
-  const { country, stack, level, type, search, page = 1, limit = 20 } = parsed.data;
+  const { country, stack, level, type, search, postedWithin, page = 1, limit = 20 } = parsed.data;
   const offset = (page - 1) * limit;
 
-  // Build filter conditions dynamically
   const conditions = [];
 
+  // country: comma-separated → OR ilike (partial match per value)
   if (country) {
-    conditions.push(ilike(jobsTable.country, `%${country}%`));
+    const countryList = country.split(",").map((s) => s.trim()).filter(Boolean);
+    if (countryList.length === 1) {
+      conditions.push(ilike(jobsTable.country, `%${countryList[0]}%`));
+    } else if (countryList.length > 1) {
+      conditions.push(or(...countryList.map((c) => ilike(jobsTable.country, `%${c}%`)))!);
+    }
   }
 
+  // level: comma-separated → OR exact match via inArray
   if (level) {
-    conditions.push(eq(jobsTable.level, level));
+    const levelList = level.split(",").map((s) => s.trim()).filter(Boolean);
+    if (levelList.length > 0) {
+      conditions.push(inArray(jobsTable.level, levelList));
+    }
   }
 
+  // type: comma-separated → OR exact match via inArray
   if (type) {
-    conditions.push(eq(jobsTable.type, type));
+    const typeList = type.split(",").map((s) => s.trim()).filter(Boolean);
+    if (typeList.length > 0) {
+      conditions.push(inArray(jobsTable.type, typeList));
+    }
   }
 
+  // search: ILIKE across title, company, description
   if (search) {
-    // Search across title, company, description, and stack
     conditions.push(
       sql`(${jobsTable.title} ILIKE ${`%${search}%`} OR ${jobsTable.company} ILIKE ${`%${search}%`} OR ${jobsTable.description} ILIKE ${`%${search}%`})`
     );
   }
 
+  // stack: comma-separated → PostgreSQL array overlap (&&) — OR across all selected techs
   if (stack) {
-    // Filter jobs where ANY of the requested stacks appear in the job's stack array
     const stackList = stack.split(",").map((s) => s.trim()).filter(Boolean);
     if (stackList.length > 0) {
-      // Use PostgreSQL array overlap: stack && ARRAY[...]
       const stackArray = `{${stackList.map((s) => `"${s}"`).join(",")}}`;
       conditions.push(sql`${jobsTable.stack} && ${stackArray}::text[]`);
     }
   }
 
+  // postedWithin: number of days back (0 = all time)
+  if (postedWithin && postedWithin > 0) {
+    const cutoff = new Date(Date.now() - postedWithin * 24 * 60 * 60 * 1000);
+    conditions.push(gte(jobsTable.postedAt, cutoff));
+  }
+
   const where = conditions.length > 0 ? and(...conditions) : undefined;
 
-  // Run count and data queries in parallel for efficiency
   const [countResult, jobs] = await Promise.all([
     db.select({ count: sql<number>`count(*)` }).from(jobsTable).where(where),
     db
@@ -109,7 +127,6 @@ router.get("/jobs/stats", async (_req, res): Promise<void> => {
       .from(jobsTable)
       .groupBy(jobsTable.type)
       .orderBy(desc(sql`count(*)`)),
-    // Unnest the stack array to count per technology
     db.execute(sql`
       SELECT unnested_stack AS label, COUNT(*) AS count
       FROM jobs, unnest(stack) AS unnested_stack

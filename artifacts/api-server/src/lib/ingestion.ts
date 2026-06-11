@@ -1,5 +1,5 @@
 import { db, jobsTable } from "@workspace/db";
-import { and, eq } from "drizzle-orm";
+import { and, eq, lt } from "drizzle-orm";
 import { logger } from "./logger";
 import type { InsertJob } from "@workspace/db";
 import type { JobSource } from "./sources/types";
@@ -638,6 +638,11 @@ export async function runIngestion(): Promise<{
   totalFetched: number;
   sources: string[];
 }> {
+  // Delete jobs older than 90 days to keep the database lean
+  const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+  const deleted = await db.delete(jobsTable).where(lt(jobsTable.postedAt, cutoff));
+  logger.info({ cutoff: cutoff.toISOString(), deleted }, "TTL cleanup: removed jobs older than 90 days");
+
   logger.info("Ingestion started — running all sources in parallel");
 
   // Build the live source registry

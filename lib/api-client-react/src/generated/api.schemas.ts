@@ -66,6 +66,10 @@ export type ListJobsParams = {
   level?: string;
   type?: string;
   search?: string;
+  /**
+   * Number of days to filter by recency (0 or omit = all time, 7 = last 7 days)
+   */
+  postedWithin?: number;
   page?: number;
   limit?: number;
 };

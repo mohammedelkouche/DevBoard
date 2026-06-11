@@ -30,6 +30,12 @@ export const ListJobsQueryParams = zod.object({
   level: zod.coerce.string().optional(),
   type: zod.coerce.string().optional(),
   search: zod.coerce.string().optional(),
+  postedWithin: zod.coerce
+    .number()
+    .optional()
+    .describe(
+      "Number of days to filter by recency (0 or omit = all time, 7 = last 7 days)",
+    ),
   page: zod.coerce.number().default(listJobsQueryPageDefault),
   limit: zod.coerce.number().default(listJobsQueryLimitDefault),
 });
