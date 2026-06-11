@@ -6,6 +6,7 @@ import type { JobSource } from "./sources/types";
 import { RekruteSource } from "./sources/rekrute.source";
 import { AnapecSource } from "./sources/anapec.source";
 import { LinkedInSource } from "./sources/linkedin.source";
+import { IndeedSource } from "./sources/indeed.source";
 
 // ─── Mock data source ────────────────────────────────────────────────────────
 
@@ -638,10 +639,10 @@ export async function runIngestion(): Promise<{
   totalFetched: number;
   sources: string[];
 }> {
-  // Delete jobs older than 90 days to keep the database lean
-  const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+  // Delete jobs older than 60 days (2 months) to keep the database lean
+  const cutoff = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000);
   const deleted = await db.delete(jobsTable).where(lt(jobsTable.postedAt, cutoff));
-  logger.info({ cutoff: cutoff.toISOString(), deleted }, "TTL cleanup: removed jobs older than 90 days");
+  logger.info({ cutoff: cutoff.toISOString(), deleted }, "TTL cleanup: removed jobs older than 60 days");
 
   logger.info("Ingestion started — running all sources in parallel");
 
@@ -654,6 +655,7 @@ export async function runIngestion(): Promise<{
     new RekruteSource(),
     new AnapecSource(),
     new LinkedInSource(),
+    new IndeedSource(),
   ];
 
   // Run Remotive and all scrapers in parallel — failures are isolated

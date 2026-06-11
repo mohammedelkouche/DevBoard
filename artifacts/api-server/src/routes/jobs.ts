@@ -72,10 +72,13 @@ router.get("/jobs", async (req, res): Promise<void> => {
     }
   }
 
-  // postedWithin: number of days back (0 = all time)
+  // postedWithin: OR across both timestamps so the filter is inclusive:
+  //   createdAt >= cutoff  → jobs WE ingested recently (even if originally posted weeks ago on the source)
+  //   postedAt  >= cutoff  → jobs the SOURCE site posted recently (even if we ingested them a while ago)
+  // Either being fresh is enough to show the job.
   if (postedWithin && postedWithin > 0) {
     const cutoff = new Date(Date.now() - postedWithin * 24 * 60 * 60 * 1000);
-    conditions.push(gte(jobsTable.postedAt, cutoff));
+    conditions.push(or(gte(jobsTable.createdAt, cutoff), gte(jobsTable.postedAt, cutoff))!);
   }
 
   const where = conditions.length > 0 ? and(...conditions) : undefined;
