@@ -18,6 +18,8 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
+const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+
 app.listen(port, (err) => {
   if (err) {
     logger.error({ err }, "Error listening on port");
@@ -26,14 +28,27 @@ app.listen(port, (err) => {
 
   logger.info({ port }, "Server listening");
 
-  // Auto-ingest on startup if the DB has no jobs ingested in the last 7 days.
-  // This ensures the board always shows fresh results after a server restart.
-  bootstrapIngestion().catch((e) => logger.error({ err: e }, "Bootstrap ingestion failed"));
+  // Run on startup, then every 12 hours to keep the board fresh.
+  scheduleIngestion();
 });
 
-async function bootstrapIngestion(): Promise<void> {
+async function scheduleIngestion(): Promise<void> {
+  // Run immediately on first call
+  await runIngestionCycle();
+
+  // Then repeat every 12 hours
+  setInterval(() => {
+    runIngestionCycle().catch((e) =>
+      logger.error({ err: e }, "Scheduled ingestion failed")
+    );
+  }, TWELVE_HOURS_MS);
+}
+
+async function runIngestionCycle(): Promise<void> {
   try {
-    const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    // Check if we already have jobs ingested in the last 12 hours to avoid
+    // redundant runs (e.g. if the server restarts shortly after a scheduled run).
+    const cutoff = new Date(Date.now() - TWELVE_HOURS_MS);
     const [row] = await db
       .select({ count: sql<number>`count(*)` })
       .from(jobsTable)
@@ -41,17 +56,18 @@ async function bootstrapIngestion(): Promise<void> {
 
     const recentCount = Number(row?.count ?? 0);
 
-    if (recentCount === 0) {
-      logger.info("No jobs ingested in the last 7 days — running startup ingestion");
-      const result = await runIngestion();
-      logger.info(
-        { newJobs: result.newJobs, totalFetched: result.totalFetched, sources: result.sources },
-        "Startup ingestion complete"
-      );
-    } else {
-      logger.info({ recentCount }, "DB has recent jobs — skipping startup ingestion");
+    if (recentCount > 0) {
+      logger.info({ recentCount }, "DB has jobs ingested in last 12 h — skipping cycle");
+      return;
     }
+
+    logger.info("Starting scheduled ingestion cycle");
+    const result = await runIngestion();
+    logger.info(
+      { newJobs: result.newJobs, totalFetched: result.totalFetched, sources: result.sources },
+      "Ingestion cycle complete"
+    );
   } catch (e) {
-    logger.error({ err: e }, "bootstrapIngestion error — continuing without auto-ingest");
+    logger.error({ err: e }, "runIngestionCycle error");
   }
 }

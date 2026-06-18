@@ -28,7 +28,7 @@ const POSTED_WITHIN_OPTIONS = [
   { label: "24h", value: 1 },
   { label: "7 days", value: 7 },
   { label: "30 days", value: 30 },
-  { label: "3 months", value: 90 },
+  { label: "2 months", value: 60 },
   { label: "All time", value: 0 },
 ] as const;
 

@@ -1,6 +1,6 @@
 import React from "react";
 import { Link } from "wouter";
-import { useGetJob } from "@workspace/api-client-react";
+import { useGetJob, getGetJobQueryKey } from "@workspace/api-client-react";
 import { useSavedJobs } from "@/hooks/use-saved-jobs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ import { formatDistanceToNow } from "date-fns";
 
 function SavedJobCard({ id, onUnsave }: { id: number; onUnsave: (id: number) => void }) {
   const { data: job, isLoading, isError } = useGetJob(id, {
-    query: { enabled: true },
+    query: { enabled: true, queryKey: getGetJobQueryKey(id) },
   });
 
   const levelColors: Record<string, string> = {

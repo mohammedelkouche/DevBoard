@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useParams } from "wouter";
-import { useGetJob } from "@workspace/api-client-react";
+import { useGetJob, getGetJobQueryKey } from "@workspace/api-client-react";
 import { useSavedJobs } from "@/hooks/use-saved-jobs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,7 @@ export function JobDetail() {
   const { saveJob, isSaved } = useSavedJobs();
 
   const { data: job, isLoading, isError } = useGetJob(jobId, {
-    query: { enabled: !!jobId && !isNaN(jobId) },
+    query: { enabled: !!jobId && !isNaN(jobId), queryKey: getGetJobQueryKey(jobId) },
   });
 
   const levelColors: Record<string, string> = {

@@ -101,7 +101,7 @@ export function Stats() {
         </div>
 
         <Button
-          onClick={() => ingestionMutation.mutate({ data: undefined as never })}
+          onClick={() => ingestionMutation.mutate()}
           disabled={ingestionMutation.isPending}
           variant="outline"
           size="sm"
