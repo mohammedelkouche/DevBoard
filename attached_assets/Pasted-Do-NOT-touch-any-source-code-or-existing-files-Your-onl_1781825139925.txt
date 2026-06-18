@@ -1,0 +1,110 @@
+Do NOT touch any source code or existing files.
+Your only task is to create a /docs folder at the root of the project
+with 3 documentation files written clearly for beginners.
+
+Every explanation must be simple, use examples, and avoid jargon.
+If a technical word is used, explain it in parentheses right after.
+Use emojis as section markers to make it easy to read.
+
+─────────────────────────────────────────
+CREATE FOLDER: /docs
+─────────────────────────────────────────
+
+─────────────────────────────────────────
+FILE 1: /docs/01-technologies.md
+─────────────────────────────────────────
+Title: "Technologies, Frameworks & Tools Used — and Why"
+
+Structure this file exactly as follows:
+
+## Introduction
+Explain in 3–4 sentences what this project is and what problem it solves.
+Example: "This project is a job board that collects IT job offers from
+multiple websites and shows them in one place, with filters."
+
+## 🖥️ Frontend (what the user sees)
+For each technology below, write:
+  - Name + logo emoji
+  - What it is (1 sentence, explain like to a beginner)
+  - Why we chose it for THIS project specifically (2–3 sentences)
+  - A simple real example of where it is used in the project
+
+Technologies to cover:
+  - Next.js 14 (App Router)
+  - TypeScript
+  - Tailwind CSS
+  - next-themes (dark/light mode)
+
+## ⚙️ Backend (the server, hidden from users)
+Same format as above. Cover:
+  - NestJS
+  - Node.js
+  - TypeScript (backend side)
+  - Axios (for HTTP requests)
+  - fast-xml-parser (for reading RSS feeds)
+  - Puppeteer (headless browser — explain what it is simply)
+  - @nestjs/schedule (cron jobs — explain what a cron job is)
+
+## 🗄️ Database (where data is stored)
+Cover:
+  - PostgreSQL — what a database is, why PostgreSQL
+  - Prisma ORM — explain ORM simply:
+    "Instead of writing SQL like SELECT * FROM jobs,
+     you write JavaScript like prisma.job.findMany()"
+  - Redis (optional caching layer) — explain caching simply
+
+## 🔧 Dev Tools
+Cover:
+  - Docker / docker-compose — explain containers simply
+  - Git — version control
+  - ESLint / Prettier — code formatting
+
+## 📊 Why This Stack and Not Another?
+A comparison table (markdown table) comparing:
+  | Thing        | What we use   | Alternative we didn't use | Why we chose ours |
+  |--------------|---------------|--------------------------|-------------------|
+  | Frontend     | Next.js       | Create React App         | ...               |
+  | Backend      | NestJS        | Express.js               | ...               |
+  | Database     | PostgreSQL    | MongoDB                  | ...               |
+  | Scraping     | Puppeteer     | Selenium                 | ...               |
+  | XML Parsing  | fast-xml-parser | xml2js               | ...               |
+
+─────────────────────────────────────────
+FILE 2: /docs/02-apis-and-data-sources.md
+─────────────────────────────────────────
+Title: "APIs, Data Sources & Why Scraping Failed"
+
+Structure:
+
+## 🌐 What is an API?
+Explain API in 4–5 sentences with a simple analogy.
+Example analogy: "An API is like a waiter in a restaurant.
+You (the app) ask for something, the waiter (API) goes to the kitchen
+(server) and brings back what you asked for."
+
+## 📡 Data Sources Used in This Project
+
+For EACH source below, write a dedicated section with:
+  ### [Source Name] — [Type: RSS Feed / JSON API / Browser Scraping]
+  - 🔗 URL used
+  - 📥 How we get the data (HTTP GET? POST? RSS XML?)
+  - 📦 What data we receive (exact fields: title, company, location...)
+  - 🔄 How we transform it (field mapping, date parsing, HTML stripping)
+  - 🌍 What country/type of jobs it provides
+  - ⚠️ Any limitations or issues
+
+Sources to document:
+
+  1. Remotive.com
+     URL: https://remotive.com/api/remote-jobs?category=software-dev&limit=50
+     Type: JSON API (free, no key needed)
+     Explain: returns a JSON object with a "jobs" array, each job has
+     title, company_name, candidate_required_location, job_type,
+     description, url, tags, publication_date
+
+  2. Rekrute.com
+     URL: https://www.rekrute.com/rss/offres.xml?s=3&c=19
+     Type: RSS Feed (XML format)
+     Explain: RSS is a standard format websites use to publish updates.
+     We parse the XML using fast-xml-parser to extract  elements.
+     Fields: 
