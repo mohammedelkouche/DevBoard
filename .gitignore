@@ -47,3 +47,6 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+
+# Interview prep — personal notes, not part of the codebase
+interview-prep/
