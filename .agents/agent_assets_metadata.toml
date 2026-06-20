@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "qINR2Se0V4UnE5maEdXxc"
+uri = "file://LOCAL_SETUP.md"
+type = "text"
+title = "Local Setup Guide"
